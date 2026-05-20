@@ -3,8 +3,11 @@ README.md
 pyproject.toml
 pycourse/__init__.py
 pycourse/accomodations.py
+pycourse/analysis.py
 pycourse/assessments.py
 pycourse/courses.py
+pycourse/ios.py
+pycourse/outputs.py
 pycourse/schemes.py
 pycourse.egg-info/PKG-INFO
 pycourse.egg-info/SOURCES.txt
@@ -13,3 +16,4 @@ pycourse.egg-info/top_level.txt
 tests/test_accomodations.py
 tests/test_calc_grades.py
 tests/test_optimize.py
+tests/test_outputs.py

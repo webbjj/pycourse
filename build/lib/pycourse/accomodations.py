@@ -53,7 +53,7 @@ class Accomodation(object):
 				self.nmisses.update({category : nmiss})
 			elif len(self.nmisses) >=1 and category not in self.nmisses.keys():
 				self.nmisses.update({category : nmiss})				
-			elif nmiss is not None and cateogry in self.nmisses.keys():
+			elif nmiss is not None and category in self.nmisses.keys():
 				self.nmisses[category]+=nmiss
 
 

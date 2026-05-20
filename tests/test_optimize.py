@@ -61,9 +61,9 @@ def test_optimize_scheme(tol=0.001):
 
 				for i in range(0,len(firstnames)):
 					for j in range(0,nc):
-						course.add_accomodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],nmisses=nz)
-					print(course.accomodations[i].nmisses.keys())
-					print(course.accomodations[i].nmisses.values())
+						course.add_accommodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],nmisses=nz)
+					print(course.accommodations[i].nmisses.keys())
+					print(course.accommodations[i].nmisses.values())
 
 				course.calc_grades(scheme)
 				grades=course.grades

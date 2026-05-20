@@ -1,6 +1,9 @@
 import numpy as np
 from .assessments import Assessment
-from .accomodations import Accomodation
+from .accommodations import Accommodation
+from .penalties import Penalty,penalty_calc,final_penalty_calc
+
+from.outputs import *
 
 class Course(object):
 
@@ -24,31 +27,57 @@ class Course(object):
         self.code=code
         self.semester=semester
         self.year=year
-        self.nstudent=0
 
+        self.dformat='mdy'
+
+        #Student information
         self.firstnames=np.array([])
         self.lastnames=np.array([])
         self.i_ds=np.array([])
         self.emails=np.array([])
 
 
+        #Marking schemes and scheme numbers
+        self.schemes=np.array([])
+        self.nscheme=np.array([])
+
+        #Asssesments, categories, and assessment numbers
         self.assessments=np.array([])
         self.categories=np.array([])
-        self.cat=np.array([]) 
-        self.ncat=np.array([])
-        self.due_dates=np.array([])
-        self.post_dates=np.array([])
-
-
         self.nums=np.array([])
-        self.accomodations=np.array([])
 
+        #Unique Category names
+        self.cat=np.array([]) 
+        #Assessments per category
+        self.ncat=np.array([])
+        #Argument that matches assessments to category
+        self.catarg=np.array([])
+        #Category library
+        self.cats=None
+
+        #Accommodations
+        self.accommodations=np.array([])
+
+        #Penalties
+        self.penalties=np.array([])
+
+        #Grades
+        self.final_grades=np.array([])
         self.all_grades=np.array([])
+
+        #Assessment Weights (Default and actual) 
         self.weights0=np.array([])
+        self.weights=np.array([])
+
+        #Category Weights
+        self.catweights0=np.array([])
+        self.catweights=np.array([])
+
+
     
     def add_student(self,firstname,lastname,i_d,email):
 
-        """Add a student do the course
+        """Add a student to the course
 
         Parameters
         ----------
@@ -67,10 +96,13 @@ class Course(object):
         self.i_ds=np.append(self.i_ds,i_d)
         self.emails=np.append( self.emails,email)
 
-        self.accomodations=np.append(self.accomodations,Accomodation(firstname,lastname,i_d,email))
+        #Add empty accommodations and penalties
+        self.accommodations=np.append(self.accommodations,Accommodation(firstname,lastname,i_d,email))
+        self.penalties=np.append(self.penalties,Penalty(firstname,lastname,i_d,email))
 
-
-        return 1
+        #Set marking scheme and final grade to 0, since not calculated yet
+        self.nscheme=np.append(self.nscheme,0)
+        self.final_grades=np.append(self.final_grades,0.0)
 
 
     def add_students(self,firstnames,lastnames,i_ds,emails):
@@ -87,10 +119,8 @@ class Course(object):
         emails : str
             Student email addresses
         """
-        for i in range(0,len(firstnames)):
+        for i in range(len(firstnames)):
             add_return=self.add_student(firstnames[i],lastnames[i],i_ds[i],emails[i])
-
-        return add_return
 
     def add_assessment(self,category,num,grades,duedate=None,postdate=None,optional=False):
         """Add an assessment to the course
@@ -103,68 +133,132 @@ class Course(object):
             Assessment number within the category
         grades : float
             Array of student grades
-        due_date : str
+        duedate : str
             Assessment due date (default: None)
-        post_date : str
+        postdate : str
             Assessment grade posting data (default: None)
         optional : bool
             Is assessment optional or not? (default: False)
         """
-        self.assessments=np.append(self.assessments,Assessment(category,num,grades,duedate,postdate,optional))
+
+        #Add assessment category and number to global list
         self.categories=np.append(self.categories,category)
         self.nums=np.append(self.nums,num)
 
+        #Update category arrays
+        self._update_categories(category)
+
+        #Add assessment object
+        self.assessments=np.append(self.assessments,Assessment(category,num,self.catarg[-1],grades,duedate,postdate,optional))
+
+        #Array of all added grades
         self.all_grades=np.append(self.all_grades,self.assessments[-1].grades)
+        #Reshape all_grades so it has dimentions Number of Assessments x Number of Students)
         self.grades=self.all_grades.reshape(len(self.assessments),len(grades)).T
 
-        self._update_categories(category)
+        self._init_grade_arrays()
 
     def _update_categories(self,category):
 
-        if len(self.cat) ==0:
+        #Update unique category names, number of assessments per categories, and argument that matches an assessment to category
+
+        if len(self.cat) == 0:
             self.cat=np.append(self.cat,category)
             self.ncat=np.append(self.ncat,1)
+            self.catarg=np.append(self.catarg,0).astype(int)
         elif category not in self.cat:
             self.cat=np.append(self.cat,category)
             self.ncat=np.append(self.ncat,1)
-        elif category in self.cat:
+            self.catarg=np.append(self.catarg,len(self.cat)-1).astype(int)
+
+        else:
             arg=np.argwhere(self.cat==category).flatten()
             self.ncat[arg]+=1
+            self.catarg=np.append(self.catarg,arg).astype(int)
 
-        self.ncats=dict(zip(self.cat, self.ncat))
+        #Create category dictionary
+        self.cats=dict(zip(self.cat, self.ncat))
 
-    def add_accomodation(self,firstname=None,lastname=None,i_d=None,email=None,category=None,num=None,ndrops=None,nmisses=None):
-        """Add an accomodation for a select student
+    def _init_grade_arrays(self):
+
+        #Update weight and grade arrays to be correct size
+
+        #Default weights
+        self.weights0=np.zeros([len(self.firstnames),len(self.assessments)])
+        #Default category weights
+        self.catweights0=np.zeros([len(self.firstnames),len(self.ncat)])
+
+        #Contribution of each assessment to final grade
+        self.final_grade_fracs=np.zeros([len(self.firstnames),len(self.assessments)])
+        #Contribution of each category to final grade
+        self.final_cat_fracs=np.zeros([len(self.firstnames),len(self.ncat)])
+        #Grade in each category
+        self.final_cat_grades=np.zeros([len(self.firstnames),len(self.ncat)])
+
+        #Assessments that will be kept in final grade calculation
+        self.keepers=np.ones([len(self.firstnames),len(self.assessments)])
+
+        #Actual weights
+        self.weights=np.zeros([len(self.firstnames),len(self.assessments)])
+        #Actual category weights
+        self.catweights=np.zeros([len(self.firstnames),len(self.ncat)])
+
+    def add_accommodation(self,firstname=None,lastname=None,i_d=None,email=None,category=None,num=None,ndrops=None,nmisses=None):
+        """Add an accommodation for a select student
 
         Parameters
         ----------
         firstname : str
-            strudents first name (default : None)
+            students first name (default : None)
         lastname : str
-            strudents lastname (default : None)
+            students lastname (default : None)
         i_d : int
-            strudents i_d (default : None)
+            students i_d (default : None)
         email : str
-            strudents email address (default : None)
+            students email address (default : None)
         category : str
-            category that accomodation is to be applied (default: None)
+            category that accommodation is to be applied (default: None)
         num : int
-            assessment number within category that accomodation is to be appled (default: None)
+            assessment number within category that accommodation is to be appled (default: None)
         ndrops : int
-            number of lowest assessments within category to be dropped for accomodated student
+            number of lowest assessments within category to be dropped for accommodated student
         nmisses : int
-            number of missed assessments within category to be dropped for accomodated student
+            number of missed assessments within category to be excused for accommodated student
         """
 
         student_arg = self._student_search(firstname,lastname,i_d,email)
+        self.accommodations[student_arg].add_accommodation(category,num,ndrops,nmisses)
 
-        if student_arg>=0:
-            self.accomodations[student_arg].add_accomodation(category,num,ndrops,nmisses)
-        else:
-            print('Accomodation not added')
+
+    def add_penalty(self,firstname=None,lastname=None,i_d=None,email=None,category=None,num=None,reduction=None,grade=None):
+        """Add a penalty for a select student
+
+        Parameters
+        ----------
+        firstname : str
+            students first name (default : None)
+        lastname : str
+            students lastname (default : None)
+        i_d : int
+            students i_d (default : None)
+        email : str
+            students email address (default : None)
+        category : str
+            category that accommodation is to be applied (default: None)
+        num : int
+            assessment number within category that accommodation is to be appled (default: None)
+        reduction : int or float
+            Add a reduction of a certain value (default: None)
+        grade : int or float
+            Set assessment to a certain grade (default: None)
+        """
+
+        student_arg = self._student_search(firstname,lastname,i_d,email)
+        self.penalties[student_arg].add_penalty(category,num,reduction,grade)
+
 
     def calc_grades(self,scheme):
-        """Calculate final category grades and final grades
+        """Calculate final category grades and final grades for a single grading scheme
 
         Parameters
         ----------
@@ -172,62 +266,65 @@ class Course(object):
             Grading scheme for the course
         """
 
-        #setup default weights
-        self.weights0=np.zeros([len(self.firstnames),len(self.assessments)])
-        self.final_grades=np.zeros(len(self.firstnames))
-        self.final_cat_grades=np.zeros([len(self.firstnames),len(self.ncats)])
-        self.final_grade_fracs=np.zeros([len(self.firstnames),len(self.assessments)])
+        self._init_grade_arrays()
 
-        self.keepers=np.ones([len(self.firstnames),len(self.assessments)])
-        self.weights=np.zeros([len(self.firstnames),len(self.assessments)])
+        #Save scheme
+        self.schemes=[scheme]
 
-        catcall=dict(zip(self.categories,np.zeros(len(self.categories))))
+        for i in range(len(self.firstnames)):
+            self.calc_grade(scheme,arg=i)
 
-        for i in range(0,len(self.assessments)):
-            cat=self.assessments[i].category
-            if not scheme.subscheme[cat]:
-                self.weights0[:,i]=scheme.weights[cat]/self.ncats[cat]
-            else:
-                self.weights0[:,i]=scheme.subweights[cat][int(catcall[cat])]
-                catcall[cat]+=1
-
-        #Account for optional assessments, allowed misses, and reweighting schemes
-        for i in range(0,len(self.firstnames)):
-            self.final_grades[i],self.final_cat_grades[i],self.keepers[i],self.weights[i]=self._calc_student_grade(self.grades[i],scheme,weights0=self.weights0[i],accomodation=self.accomodations[i])
-            self.final_grade_fracs[i]=self.grades[i]*self.weights[i]/100.0
-
-    def calc_grade(self,scheme,firstname=None,lastname=None,i_d=None,email=None):
+    def calc_grade(self,scheme,firstname=None,lastname=None,i_d=None,email=None,arg=None):
         """Calculate final category grades and final grades for a specific student
         Parameters
         ----------
         scheme : class
             Grading scheme for the course
+        firstnames : str
+            Student first names
+        lastnames : str
+            Student last names
+        i_ds : int
+            Student ID numbers
+        emails : str
+            Student email addresses
+        arg : int
+            Argument for student's location in course array
         """
 
-        arg=self._student_search(firstname,lastname,i_d,email)
+        #Unless arg is specifically given, search for student in course
+        if arg is None:
+            arg=self._student_search(firstname,lastname,i_d,email)
 
-        if len(self.weights0) == 0:
-            self.weights0=np.zeros([len(self.firstnames),len(self.assessments)])
-            self.final_grades=np.zeros(len(self.firstnames))
-            self.final_cat_grades=np.zeros([len(self.firstnames),len(self.ncats)])
-            self.final_grade_fracs=np.zeros([len(self.firstnames),len(self.assessments)])
+        #Since only one scheme is being used, set nscheme to 1
+        self.nscheme[arg]=1
 
-            self.keepers=np.ones([len(self.firstnames),len(self.assessments)])
-            self.weights=np.zeros([len(self.firstnames),len(self.assessments)])
+        # Each assessment's weight is either:
+        #   - its category's total weight divided equally among all assessments in that category, or
+        #   - a specific subscheme weight if the category uses unequal weighting.
+        subscheme_index = {cat: 0 for cat in self.cat}
 
-        catcall=dict(zip(self.categories,np.zeros(len(self.categories))))
-
-        for i in range(0,len(self.assessments)):
-            cat=self.assessments[i].category
-            if not scheme.subscheme[cat]:
-                self.weights0[arg,i]=scheme.weights[cat]/self.ncats[cat]
+        for i, assess in enumerate(self.assessments):
+            cat = assess.category
+            if scheme.subscheme[cat]:
+                self.weights0[arg, i] = scheme.subweights[cat][subscheme_index[cat]]
+                subscheme_index[cat] += 1
             else:
-                self.weights0[arg,i]=scheme.subweights[cat][int(catcall[cat])]
-                catcall[cat]+=1
+                self.weights0[arg, i] = scheme.weights[cat] / self.cats[cat]
 
         #Account for optional assessments, allowed misses, and reweighting schemes
-        self.final_grades[arg],self.final_cat_grades[arg],self.keepers[arg],self.weights[arg]=self._calc_student_grade(self.grades[arg],scheme,weights0=self.weights0[arg],accomodation=self.accomodations[arg])
+        self.final_grades[arg],self.final_cat_fracs[arg],self.keepers[arg],self.weights[arg]=self._calc_student_grade(self.grades[arg],scheme,self.weights0[arg],accommodation=self.accommodations[arg],penalty=self.penalties[arg])
+        #Determine each assessments contribution to the final grade
         self.final_grade_fracs[arg]=self.grades[arg]*self.weights[arg]/100.0
+
+        #Determine category weights
+        for i in range(len(self.ncat)):
+            self.catweights0[arg,i]=np.sum(self.weights0[arg][self.catarg==i])
+            self.catweights[arg,i]=np.sum(self.weights[arg][self.catarg==i])
+
+        #Determine category grades
+        self.final_cat_grades[arg]=100.0*np.divide(self.final_cat_fracs[arg], self.catweights[arg], out=np.zeros_like(self.final_cat_fracs[arg], dtype=float), where=self.catweights[arg]!=0)
+
 
     def optimize_grades(self,schemes):
         """Calculate final category grades and final grades using the scheme that maximizes grade
@@ -238,222 +335,209 @@ class Course(object):
             Grading schemes for the course
         """
 
-        #setup default weights
-        self.weights0=np.zeros([len(self.firstnames),len(self.assessments)])
-        self.final_grades=np.zeros(len(self.firstnames))
-        self.final_cat_grades=np.zeros([len(self.firstnames),len(self.ncats)])
-        self.final_grade_fracs=np.zeros([len(self.firstnames),len(self.assessments)])
-        self.keepers=np.ones([len(self.firstnames),len(self.assessments)])
+        self._init_grade_arrays()
+
+        #Save schemes
+        self.schemes=schemes
+        #Set optimal scheme to 1 by default
+        self.nscheme=np.ones(len(self.firstnames))
+
+        for i in range(len(self.firstnames)):
+            self.optimize_grade(schemes,arg=i)
 
 
-        self.weights=np.zeros([len(self.firstnames),len(self.assessments)])
-        weights=np.zeros([len(self.firstnames),len(self.assessments)])
-
-        for scheme in schemes:
-
-            weights0=np.zeros(len(self.assessments))
-            final_grades=np.zeros(len(self.firstnames))
-            final_cat_grades=np.zeros([len(self.firstnames),len(self.ncats)])
-            final_grade_fracs=np.zeros([len(self.firstnames),len(self.assessments)])
-
-            keepers=np.ones([len(self.firstnames),len(self.assessments)])
-
-
-            catcall=dict(zip(self.categories,np.zeros(len(self.categories))))
-
-            for i in range(0,len(self.assessments)):
-                cat=self.assessments[i].category
-                if not scheme.subscheme[cat]:
-                    weights0[i]=scheme.weights[cat]/self.ncats[cat]
-                else:
-                    weights0[i]=scheme.subweights[cat][int(catcall[cat])]
-                    catcall[cat]+=1
-
-            #Account for optional assessments, allowed misses, and reweighting schemes
-            for i in range(0,len(self.firstnames)):
-                final_grades[i],final_cat_grades[i],keepers[i],weights[i]=self._calc_student_grade(self.grades[i],scheme,weights0=weights0,accomodation=self.accomodations[i])
-                final_grade_fracs[i]=self.grades[i]*weights[i]/100.0
-
-            optgrade=final_grades>self.final_grades
-
-            self.final_grades[optgrade]=final_grades[optgrade]
-            self.final_cat_grades[optgrade]=final_cat_grades[optgrade]
-            self.final_grade_fracs[optgrade]=final_grade_fracs[optgrade]
-            self.keepers[optgrade]=keepers[optgrade]
-            self.weights[optgrade]=weights[optgrade]
-            self.weights0[optgrade]=weights0
-
-    def optimize_grade(self,schemes,firstname=None,lastname=None,i_d=None,email=None):
+    def optimize_grade(self,schemes,firstname=None,lastname=None,i_d=None,email=None,arg=None):
         """Calculate final category grades and final grades using the scheme that maximizes grade
 
         Parameters
         ----------
         schemes : class
             Grading schemes for the course
+        firstnames : str
+            Student first names
+        lastnames : str
+            Student last names
+        i_ds : int
+            Student ID numbers
+        emails : str
+            Student email addresses
+        arg : int
+            Argument for student's location in course array
         """
 
-        arg=self._student_search(firstname,lastname,i_d,email)
+        #Unless arg is specifically given, search for student in course
+        if arg is None:
+            arg=self._student_search(firstname,lastname,i_d,email)
 
-        for scheme in schemes:
+        final_grades=np.zeros(len(schemes))
 
-            weights0=np.zeros(len(self.assessments))
-            catcall=dict(zip(self.categories,np.zeros(len(self.categories))))
+        for i,scheme in enumerate(schemes):
+            self.calc_grade(scheme,arg=arg)
+            final_grades[i]=self.final_grades[arg]
 
-            for i in range(0,len(self.assessments)):
-                cat=self.assessments[i].category
-                if not scheme.subscheme[cat]:
-                    weights0[i]=scheme.weights[cat]/self.ncats[cat]
-                else:
-                    weights0[i]=scheme.subweights[cat][int(catcall[cat])]
-                    catcall[cat]+=1
+        maxscheme=np.argmax(final_grades)
+        self.calc_grade(schemes[maxscheme],arg=arg)
+        self.nscheme[arg]=maxscheme+1
 
-            #Account for optional assessments, allowed misses, and reweighting schemes
-            final_grades,final_cat_grades,keepers,weights=self._calc_student_grade(self.grades[arg],scheme,weights0=weights0,accomodation=self.accomodations[arg])
-            final_grade_fracs=self.grades[arg]*weights/100.0
+    def _calc_student_grade(self,grades,scheme,weights0,accommodation=None,penalty=None):
 
-            if final_grades>self.final_grades[arg]:
-                self.final_grades[arg]=final_grades
-                self.final_cat_grades[arg]=final_cat_grades
-                self.final_grade_fracs[arg]=final_grade_fracs
-                self.keepers[arg]=keepers
-                self.weights[arg]=weights
-                self.weights0[arg]=weights0
+        npass=dict(zip(self.cats.keys(),np.zeros(len(self.ncat))))
+        keepers=np.ones(len(grades),dtype=bool)
+        final_cat_grade=np.zeros(len(self.ncat))
 
+        #Check to see if weights should be optimized:
+        for i in range(len(scheme.categories)):
+            cat=scheme.categories[i]
+            if scheme.subscheme[cat] and scheme.optimize[cat]:
+                subweights=scheme.subweights[cat]
+                weightsortargs=np.flip(np.argsort(scheme.subweights[cat]))
+                catmatcharg=np.argwhere((self.categories==cat)*keepers).flatten()
+                maxsortargs=np.flip(np.argsort(grades))
+                nmatch=0
+                for maxarg in maxsortargs:
+                    if maxarg in catmatcharg:
+                        weights0[maxarg]=subweights[weightsortargs[nmatch]]
+                        nmatch+=1
 
-    def _calc_student_grade(self,grades,scheme,weights0=None,accomodation=None):
+        #Set allowed misses, drops and optional assignments to non-keepers
+        for j in range(len(self.assessments)):
 
-            npass=dict(zip(self.ncats.keys(),np.zeros(len(self.ncats))))
-            keepers=np.ones(len(grades),dtype=bool)
-            final_cat_grade=np.zeros(len(self.ncats))
+            cat=self.assessments[j].category
+            num=self.assessments[j].num
 
-            if weights0 is None:
-                weights0=np.zeros(len(self.assessments))
+            if accommodation is not None:
 
-                catcall=dict(zip(self.categories,np.zeros(len(self.categories))))
-
-                for i in range(0,len(self.assessments)):
-                    cat=self.assessments[i].category
-                    if not scheme.subscheme[cat]:
-                        weights0[i]=scheme.weights[cat]/self.ncats[cat]
-                    else:
-                        weights0[i]=scheme.subweights[cat][int(catcall[cat])]
-                        catcall[cat]+=1
-
-            #Check to see of weights should be optimized:
-            for i in range(0,len(scheme.categories)):
-                cat=scheme.categories[i]
-                if scheme.subscheme[cat] and scheme.optimize[cat]:
-                    subweights=scheme.subweights[cat]
-                    weightsortargs=np.flip(np.argsort(scheme.subweights[cat]))
-                    catmatcharg=np.argwhere((self.categories==cat)*keepers).flatten()
-                    maxsortargs=np.flip(np.argsort(grades))
-                    nmatch=0
-                    for maxarg in maxsortargs:
-                        if maxarg in catmatcharg:
-                            weights0[maxarg]=subweights[weightsortargs[nmatch]]
-                            nmatch+=1
-
-            #Set allowed misses, drops and optional assignments to non-keepers
-            for j in range(0,len(self.assessments)):
-
-                cat=self.assessments[j].category
-                num=self.assessments[j].num
-
-                if accomodation is not None:
-
-                    if len(accomodation.categories)>0:
-                        if cat in accomodation.categories:
-                            if num in accomodation.nums[accomodation.categories==cat]:
-                                keepers[j]=False
-                                nmiss_extra=0
-                            elif cat in accomodation.nmisses.keys():
-                                nmiss_extra=accomodation.nmisses[cat]
-                            else:
-                                nmiss_extra=0
+                if len(accommodation.categories)>0:
+                    if cat in accommodation.categories:
+                        if num in accommodation.nums[accommodation.categories==cat]:
+                            keepers[j]=False
+                            nmiss_extra=0
+                        elif cat in accommodation.nmisses.keys():
+                            nmiss_extra=accommodation.nmisses[cat]
                         else:
                             nmiss_extra=0
                     else:
                         nmiss_extra=0
                 else:
                     nmiss_extra=0
+            else:
+                nmiss_extra=0
 
-                if self.assessments[j].optional and grades[j]==0 and keepers[j]:
-                    keepers[j]=False
-                elif not self.assessments[j].optional and grades[j]==0 and npass[cat] < (scheme.nmisses[cat]+nmiss_extra) and keepers[j]:
-                    npass[cat]+=1
-                    keepers[j]=False
+            if self.assessments[j].optional and grades[j]==0 and keepers[j]:
+                keepers[j]=False
+            elif not self.assessments[j].optional and grades[j]==0 and npass[cat] < (scheme.nmisses[cat]+nmiss_extra) and keepers[j]:
+                npass[cat]+=1
+                keepers[j]=False
 
+        for j in range(len(self.ncat)):
+            cat=self.cat[j]
+            ndrop=scheme.ndrops[cat]
 
-            for j in range(0,len(self.ncats)):
-                cat=self.cat[j]
-                ndrop=scheme.ndrops[cat]
+            if accommodation is not None:
+                if cat in accommodation.ndrops.keys():
+                    ndrop+=accommodation.ndrops[cat]
 
-                if accomodation is not None:
-                    if cat in accomodation.ndrops.keys():
-                        ndrop+=accomodation.ndrops[cat]
-
-                if ndrop>0:
-
-                    cat=scheme.categories[j]
-                    catmatcharg=np.argwhere((self.categories==cat)*keepers).flatten()
-                    minsortargs=np.argsort(grades)
-
-                    ndropmatch=0
-                    for minarg in minsortargs:
-                        if minarg in catmatcharg:
-                            keepers[minarg]=False
-                            ndropmatch+=1
-                        if ndropmatch==ndrop:
-                            break
-
-
-            #Find new weights           
-            weights=np.zeros(len(self.assessments))
-
-            for j in range(0,len(self.ncats)):
+            if ndrop>0:
 
                 cat=scheme.categories[j]
+                catmatcharg=np.argwhere((self.categories==cat)*keepers).flatten()
+                minsortargs=np.argsort(grades)
 
-                catmatchcount=(self.categories==cat)*keepers
+                ndropmatch=0
+                for minarg in minsortargs:
+                    if minarg in catmatcharg:
+                        keepers[minarg]=False
+                        ndropmatch+=1
+                    if ndropmatch==ndrop:
+                        break
 
-                if scheme.reweighting[cat]=='internal':
-                    totweight0=scheme.weights[cat]
-                    totweights=np.sum(weights0[catmatchcount])
+
+        #Find new weights           
+        weights=np.zeros(len(self.assessments))
+
+        for j in range(len(self.ncat)):
+
+            cat=scheme.categories[j]
+
+            catmatch=(self.categories==cat)
+            catmatchcount=(self.categories==cat)*keepers
+
+            if scheme.reweighting[cat]=='internal':
+                totweight0=scheme.weights[cat]
+                totweights=np.sum(weights0[catmatchcount])
+
+                if totweights==0.0:
+                    weights[catmatchcount]=0.0
+                else:
                     weights[catmatchcount]=weights0[catmatchcount]*totweight0/totweights
 
-                    #Sanity Check
-                    diff = abs(np.sum(weights[catmatchcount]) - scheme.weights[cat])
-                    if diff > 0.001:
-                        print('GRADE SUM ERROR1',j,final_cat_grade,np.sum(final_cat_grade),totweight0,totweights,diff)                    
+                #Sanity Check
+                diff = abs(np.sum(weights[catmatchcount]) - scheme.weights[cat])
+                if diff > 0.001:
+                    print('GRADE SUM ERROR1',j,final_cat_grade,np.sum(final_cat_grade),totweight0,totweights,diff)                    
 
-                elif scheme.reweighting[cat]=='external':
-                    if np.sum(catmatchcount)>0:
-                        weights[catmatchcount]=weights0[catmatchcount]
+            elif scheme.reweighting[cat]=='external':
+                if np.sum(catmatchcount)>0:
+                    weights[catmatchcount]=weights0[catmatchcount]
+            #Else assume external anyway, but keep else anyway for future options
+            else:
+                if np.sum(catmatchcount)>0:
+                    weights[catmatchcount]=weights0[catmatchcount]
 
-            #Scale keeper weights
-            if np.sum(weights)<100.0:
-                weights*=100.0/np.sum(weights)
+        for j in range(len(self.ncat)):
 
-            #Calculate final grade and final category grades
-            final_grade=np.sum(weights*grades)/100.0
+            cat=scheme.categories[j]
+            catmatch=(self.categories==cat)
+            catmatchcount=(self.categories==cat)*keepers
 
-            for j in range(0,len(self.ncats)):
-                cat=scheme.categories[j]
-                catmatchcount=(self.categories==cat)*keepers
+            if scheme.reweighting[cat]!='external' and scheme.reweighting[cat]!='internal':
 
-                final_cat_grade[j]=np.sum(weights[catmatchcount]*grades[catmatchcount])/100.0
+                weight_diff=np.sum(weights0[catmatch])-np.sum(weights[catmatch])
+                if weight_diff>0:
 
-            #Sanity check
-            diff=abs(np.sum(final_cat_grade) - final_grade)
-            if diff > 0.001:
-                print('GRADE SUM ERROR2',i,final_cat_grade,np.sum(final_cat_grade),final_grade)
+                    print('DEBUG1:',j,self.ncat[j],weight_diff)
+                    print('DEBUG2:',cat,np.sum(catmatch),np.sum(catmatchcount))
 
-            return final_grade,final_cat_grade,keepers,weights
+                    for k in range(len(self.ncat)):
+                        newcat=scheme.categories[k]
+                        if scheme.reweighting[cat]==newcat:
+                            newcatmatch=(self.categories==newcat)
+                            newcatmatchcount=(self.categories==newcat)*keepers
+                            weights[newcatmatchcount]+=weight_diff/np.sum(newcatmatchcount)
+                            print('DEBUG3:',newcat,np.sum(newcatmatch),np.sum(newcatmatchcount),weight_diff/(np.sum(catmatch)-np.sum(catmatchcount)))
+                        
 
+        #Scale keeper weights
+        if np.sum(weights)<100.0:
+            weights*=100.0/np.sum(weights)
+
+        #Find penalties
+        penalties=penalty_calc(self,grades,penalty)
+        #print('DEBUG PENALTIES:',penalties,grades,penalty.categories,penalty.nums,penalty.reductions)
+
+        #Calculate final grade and final category grades
+        final_grade=np.sum(weights*(grades+penalties))/100.0
+
+
+        final_penalty=final_penalty_calc(self,final_grade,penalty)
+        final_grade+=final_penalty
+
+        for j in range(len(self.ncat)):
+            cat=scheme.categories[j]
+            catmatchcount=(self.categories==cat)*keepers
+
+            final_cat_grade[j]=np.sum(weights[catmatchcount]*(grades[catmatchcount]+penalties[catmatchcount]))/100.0
+
+        #Sanity check
+        diff=abs(np.sum(final_cat_grade) - final_grade + final_penalty)
+        if diff > 0.001:
+            print('GRADE SUM ERROR2',i,final_cat_grade,np.sum(final_cat_grade),final_grade,final_penalty)
+
+        return final_grade,final_cat_grade,keepers,weights
 
     def _student_search(self,firstname=None,lastname=None,i_d=None,email=None):
 
-        args=np.arange(0,len(self.firstnames),1)
+        args=np.arange(len(self.firstnames))
         matches=np.ones(len(self.firstnames),dtype=bool)
 
         if firstname is not None:
@@ -467,9 +551,109 @@ class Course(object):
 
         if np.sum(matches)>1:
             print('ERROR: Please provide more identiying information')
-            return -1
+            raise ValueError
         elif np.sum(matches)==0:
             print('ERROR: Student Not Found')
-            return -1            
+            raise ValueError
         else:
             return int(args[matches][0])
+
+    def output(self,identifier='i_d',filename='output.csv',header=True,assessments=False,categories=False,weights=False,duedates=False,postdates=False,lettergrade=False,roundup=False,roundto50=None,subset=None,defer=None):
+        """output final grades and potentially other details
+
+        Parameters
+        ----------
+        identifier : str
+            A single str or array of strings with identifying information to be outputted (e.g. 'firstname', 'lastname', 'email', and/or 'i_d') (default: 'i_d')
+        filename : str
+            Name of file to ouput data to (default: 'output.csv')
+        header : bool
+            If True, a header is included in the output file that labels each column (default: False)
+        assessments : bool
+            If True, individual assessment grades will also be written to the output file (default: False)
+        categories : bool
+            If True, overall category grades will also be written to the output file (default: False)
+        weights : bool
+            If True, the weight of each assessement will also be written to the output file (default: False)
+        duedates : bool
+            If True, the due date of each assessment will also be written to the output file (default: False)
+        postdates : bool
+            If True, the grade posting date of each assessment will also be written to the output file (default: False)
+        lettergrade : bool
+            If True, the final grade written to the output file will be a letter grade (default: False)
+        roundup : bool
+            If True, final grades will be rounded up to the nearest integeger value
+        roundto50 : None
+            If set, all final grades between roundto50 and 50.0 will be rounded to 50.0 (default : None)
+        subset : None
+            If set, a boolean array that marks the subset of students whose data should be output (default: None)
+        """
+
+        output(self,identifier=identifier,filename=filename,header=header,assessments=assessments,categories=categories,weights=weights,duedates=duedates,postdates=postdates,lettergrade=lettergrade,roundup=roundup,roundto50=roundto50,subset=subset,defer=defer)
+
+
+    def assessment_breakdown(self,firstname=None,lastname=None,i_d=None,email=None,arg=None):
+
+        """output grade breakdown for specific student
+
+        Parameters
+        ----------
+        course : class
+            A course class object with final grades calculated
+        firstname : str
+            Student's first name
+        lastname : str
+            Student's last name
+        i_d : str
+            Student's ID number
+        email : str
+            Student's email address
+        arg : int
+            Array location of student in course list
+        """
+
+        assessment_breakdown(self,firstname=firstname,lastname=lastname,i_d=i_d,email=email,arg=arg)
+
+    def grade_breakdown(self,firstname=None,lastname=None,i_d=None,email=None,arg=None):
+
+        """output grade breakdown for specific student
+
+        Parameters
+        ----------
+        course : class
+            A course class object with final grades calculated
+        firstname : str
+            Student's first name
+        lastname : str
+            Student's last name
+        i_d : str
+            Student's ID number
+        email : str
+            Student's email address
+        arg : int
+            Array location of student in course list
+        """
+
+        grade_breakdown(self,firstname=firstname,lastname=lastname,i_d=i_d,email=email,arg=arg)
+
+    def petition(self,firstname=None,lastname=None,i_d=None,email=None,arg=None,separate=None):
+
+        """output grade breakdown for petition
+
+        Parameters
+        ----------
+        course : class
+            A course class object with final grades calculated
+        firstname : str
+            Student's first name
+        lastname : str
+            Student's last name
+        i_d : str
+            Student's ID number
+        email : str
+            Student's email address
+        arg : int
+            Array location of student in course list
+        """
+
+        petition(self,firstname=firstname,lastname=lastname,i_d=i_d,email=email,arg=arg,separate=separate)

@@ -2,9 +2,10 @@ import numpy as np
 
 class Assessment(object):
 
-    def __init__(self,category,num,grades,duedate=None,postdate=None,optional=False):
+    def __init__(self,category,num,arg,grades,duedate=None,postdate=None,optional=False):
         self.category=category
         self.num=num
+        self.catarg=arg
         self.grades=np.array(grades)
         self.duedate=duedate
         self.postdate=postdate

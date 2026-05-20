@@ -15,7 +15,7 @@ class GradingScheme(object):
 		nmisses : int or float
 		    Array of number of missed assessments to drop (default: 0)
 		reweighting : str
-			How should assessments in each category be reweighted if there is a drop, miss, or accomodation? (default: 'external')
+			How should assessments in each category be reweighted if there is a drop, miss, or accommodation? (default: 'external')
 			Can be a single string or array of strings for each category
 			if 'internal':
 				assessments within each category will be reweighted while the contribution
@@ -48,9 +48,7 @@ class GradingScheme(object):
 		else:
 			self.nmisses=dict(zip(self.categories,nmisses))
 
-		if reweighting == 'external':
-			self.reweighting=dict(zip(self.categories,[reweighting]*len(self.categories)))
-		elif reweighting == 'internal':
+		if reweighting in ('external', 'internal'):
 			self.reweighting=dict(zip(self.categories,[reweighting]*len(self.categories)))
 		else:
 			self.reweighting=dict(zip(self.categories,reweighting))

@@ -1,7 +1,7 @@
-Metadata-Version: 2.1
+Metadata-Version: 2.4
 Name: pycourse
 Version: 0.0.1
-Summary: A python package for maanging and analysing course grades
+Summary: A python package for managing and analysing course assessments
 Author-email: Jeremy Webb <webbjj@yorku.ca>
 Classifier: Programming Language :: Python :: 3
 Classifier: License :: OSI Approved :: MIT License
@@ -9,9 +9,10 @@ Classifier: Operating System :: OS Independent
 Requires-Python: >=3.8
 Description-Content-Type: text/markdown
 License-File: LICENSE
+Dynamic: license-file
 
-A python package for maanging and analysing course grades
+A python package for managing and analysing course assessments
 
 This package is currently in development.
 
-Can be installed via "pip install ."
+Can be downloaded by cloning this repository and installed via "pip install ."

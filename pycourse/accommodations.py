@@ -1,9 +1,9 @@
 import numpy as np
 
-class Accomodation(object):
+class Accommodation(object):
 	def __init__(self,firstname,lastname,i_d,email):
 
-		"""Add a student accomodation
+		"""Add a student accommodation
 
 		Parameters
 		----------
@@ -31,10 +31,10 @@ class Accomodation(object):
 		self.ndrops={}
 		self.nmisses={}
 
-	def add_accomodation(self,category,num=None,ndrop=None,nmiss=None):
+	def add_accommodation(self,category,num=None,ndrop=None,nmiss=None):
 
-		if np.sum(np.array([num is not None,ndrop is not None, nmiss is not None])) > 1:
-			print('Can only specific one accomodation')
+		if np.sum(np.array([num is not None,ndrop is not None, nmiss is not None])) > 2:
+			print('Can only specify one accommodation')
 			return -1
 
 		else:
@@ -53,7 +53,5 @@ class Accomodation(object):
 				self.nmisses.update({category : nmiss})
 			elif len(self.nmisses) >=1 and category not in self.nmisses.keys():
 				self.nmisses.update({category : nmiss})				
-			elif nmiss is not None and cateogry in self.nmisses.keys():
+			elif nmiss is not None and category in self.nmisses.keys():
 				self.nmisses[category]+=nmiss
-
-

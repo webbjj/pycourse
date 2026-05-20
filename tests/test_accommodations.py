@@ -25,7 +25,7 @@ def course_check(course,nc,na,weights0,nmiss=0,tol=0.001):
 		#Check final grades are as expected
 		assert np.sum(np.fabs(course.final_grades - expected_grades)) <= tol
 
-def test_accomodations_by_miss(tol=0.001):
+def test_accommodations_by_miss(tol=0.001):
 	ncats=[1,2,3,4]
 	nassess=[2,3,4,5]
 
@@ -58,9 +58,9 @@ def test_accomodations_by_miss(tol=0.001):
 
 				for i in range(0,len(firstnames)):
 					for j in range(0,nc):
-						course.add_accomodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],nmisses=nz)
-					print(course.accomodations[i].nmisses.keys())
-					print(course.accomodations[i].nmisses.values())
+						course.add_accommodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],nmisses=nz)
+					print(course.accommodations[i].nmisses.keys())
+					print(course.accommodations[i].nmisses.values())
 
 				course.calc_grades(scheme)
 
@@ -74,7 +74,7 @@ def test_accomodations_by_miss(tol=0.001):
 
 				course_check(course,nc,na,weights0,nmiss=nz,tol=tol)
 
-def test_accomodations_by_drop(tol=0.001):
+def test_accommodations_by_drop(tol=0.001):
 	ncats=[1,2,3,4]
 	nassess=[2,3,4,5]
 
@@ -107,9 +107,9 @@ def test_accomodations_by_drop(tol=0.001):
 
 				for i in range(0,len(firstnames)):
 					for j in range(0,nc):
-						course.add_accomodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],ndrops=nz)
-					print(course.accomodations[i].nmisses.keys())
-					print(course.accomodations[i].nmisses.values())
+						course.add_accommodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],ndrops=nz)
+					print(course.accommodations[i].nmisses.keys())
+					print(course.accommodations[i].nmisses.values())
 
 				course.calc_grades(scheme)
 
@@ -123,7 +123,7 @@ def test_accomodations_by_drop(tol=0.001):
 
 				course_check(course,nc,na,weights0,nmiss=nz,tol=tol)
 
-def test_accomodations_by_name(tol=0.001):
+def test_accommodations_by_name(tol=0.001):
 	ncats=[1,2,3,4]
 	nassess=[2,3,4,5]
 
@@ -156,11 +156,11 @@ def test_accomodations_by_name(tol=0.001):
 
 				for i in range(0,len(firstnames)):
 					for j in range(0,nc):
-						course.add_accomodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],num=na)
-						if nz==2: course.add_accomodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],num=na-1)
+						course.add_accommodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],num=na)
+						if nz==2: course.add_accommodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],num=na-1)
 
-					print(course.accomodations[i].nmisses.keys())
-					print(course.accomodations[i].nmisses.values())
+					print(course.accommodations[i].nmisses.keys())
+					print(course.accommodations[i].nmisses.values())
 
 				course.calc_grades(scheme)
 
