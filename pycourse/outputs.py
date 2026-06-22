@@ -16,7 +16,7 @@ def output(course,identifier='i_d',filename='output.csv',header=True,assessments
 	identifier : str
 		A single str or array of strings with identifying information to be outputted (e.g. 'firstname', 'lastname', 'email', and/or 'i_d') (default: 'i_d')
 	filename : str
-		Name of file to ouput data to (default: 'output.csv')
+		Name of file to output data to (default: 'output.csv')
 	header : bool
 		If True, a header is included in the output file that labels each column (default: False)
 	assessments : bool
@@ -32,7 +32,7 @@ def output(course,identifier='i_d',filename='output.csv',header=True,assessments
 	lettergrade : bool
 		If True, the final grade written to the output file will be a letter grade (default: False)
 	roundup : bool
-		If True, final grades will be rounded up to the nearest integeger value
+		If True, final grades will be rounded up to the nearest integer value
 	roundto50 : None
 		If set, all final grades between roundto50 and 50.0 will be rounded to 50.0 (default : None)
 	subset : None
@@ -49,95 +49,93 @@ def output(course,identifier='i_d',filename='output.csv',header=True,assessments
 
 	final_grades=grade_maker(course.final_grades,lettergrade,roundup,roundto50)
 
-	outfile=open(filename,'w')
+	#outfile=open(filename,'w')
+	with open(filename, 'w') as outfile:
+		if isinstance(identifier,np.ndarray) or isinstance(identifier,list):
+			nid=len(identifier)
+		else:
+			nid=1
+			identifier=[identifier]
 
-	if isinstance(identifier,np.ndarray) or isinstance(identifier,list):
-		nid=len(identifier)
-	else:
-		nid=1
-		identifier=[identifier]
-
-	if header:
-
-		for identity in identifier:
-			if 'firstname' in identity:
-				outfile.write('First Name,')
-			if 'lastname' in identity:
-				outfile.write('Last Name,')
-			if 'email' in identity:
-				outfile.write('Email,')
-			if 'i_d' in identity:
-				outfile.write('ID,')
-
-		if assessments:
-			for i in range(0,len(course.assessments)):
-				outfile.write('%s %s,' % (course.assessments[i].category,course.assessments[i].num))
-
-				if weights:
-					outfile.write('Weight,')
-
-				if duedates:
-					outfile.write('Due Date,')
-
-				if postdates:
-					outfile.write('Post Date,')
-
-		if categories:
-			for i in range(0,len(course.cat)):
-				outfile.write('%s,' % (course.cat[i]))
-
-				if weights:
-					outfile.write('Weight,')
-
-		outfile.write('Grade')
-
-		outfile.write('\n')
-
-	for i in range(0,len(course.firstnames)):
-
-		if subset[i]:
+		if header:
 
 			for identity in identifier:
 				if 'firstname' in identity:
-					outfile.write('%s,' % course.firstnames[i])
+					outfile.write('First Name,')
 				if 'lastname' in identity:
-					outfile.write('%s,' % course.lastnames[i])
+					outfile.write('Last Name,')
 				if 'email' in identity:
-					outfile.write('%s,' % course.emails[i])
+					outfile.write('Email,')
 				if 'i_d' in identity:
-					outfile.write('%s,' %course.i_ds[i])
+					outfile.write('ID,')
 
 			if assessments:
-
-				for j in range(0,len(course.assessments)):
-					outfile.write('%f,' % (course.grades[i][j]))
+				for i in range(0,len(course.assessments)):
+					outfile.write('%s %s,' % (course.assessments[i].category,course.assessments[i].num))
 
 					if weights:
-						outfile.write('%f,' % (course.weights[i][j]))
+						outfile.write('Weight,')
 
 					if duedates:
-						outfile.write('%s,' % (course.assessments[j].duedate))
+						outfile.write('Due Date,')
 
 					if postdates:
-						outfile.write('%s,' % (course.assessments[j].postdate))
+						outfile.write('Post Date,')
 
 			if categories:
-				for j in range(0,len(course.cat)):
-					outfile.write('%f,' % (course.final_cat_grades[i][j]))
+				for i in range(0,len(course.cat)):
+					outfile.write('%s,' % (course.cat[i]))
 
 					if weights:
-						outfile.write('%f,' % (course.catweights[i][j]))
+						outfile.write('Weight,')
 
+			outfile.write('Grade')
 
-			if defer[i]:
-				outfile.write('DFR')
-			elif lettergrade:
-				outfile.write('%s' % final_grades[i])
-			else:
-				outfile.write('%f' % final_grades[i])
 			outfile.write('\n')
 
-	outfile.close()
+		for i in range(0,len(course.firstnames)):
+
+			if subset[i]:
+
+				for identity in identifier:
+					if 'firstname' in identity:
+						outfile.write('%s,' % course.firstnames[i])
+					if 'lastname' in identity:
+						outfile.write('%s,' % course.lastnames[i])
+					if 'email' in identity:
+						outfile.write('%s,' % course.emails[i])
+					if 'i_d' in identity:
+						outfile.write('%s,' %course.i_ds[i])
+
+				if assessments:
+
+					for j in range(0,len(course.assessments)):
+						outfile.write('%f,' % (course.grades[i][j]))
+
+						if weights:
+							outfile.write('%f,' % (course.weights[i][j]))
+
+						if duedates:
+							outfile.write('%s,' % (course.assessments[j].duedate))
+
+						if postdates:
+							outfile.write('%s,' % (course.assessments[j].postdate))
+
+				if categories:
+					for j in range(0,len(course.cat)):
+						outfile.write('%f,' % (course.final_cat_grades[i][j]))
+
+						if weights:
+							outfile.write('%f,' % (course.catweights[i][j]))
+
+
+				if defer[i]:
+					outfile.write('DFR')
+				elif lettergrade:
+					outfile.write('%s' % final_grades[i])
+				else:
+					outfile.write('%f' % final_grades[i])
+				outfile.write('\n')
 
 def course_breakdown(course,filename='course_breakdown.csv',roundup=False,roundto50=None,subset=None):
 	"""output all course details
@@ -147,9 +145,9 @@ def course_breakdown(course,filename='course_breakdown.csv',roundup=False,roundt
 	course : class
 		A course class object with final grades calculated
 	filename : str
-		Name of file to ouput data to (default: 'output.csv')
+		Name of file to output data to (default: 'output.csv')
 	roundup : bool
-		If True, final grades will be rounded up to the nearest integeger value
+		If True, final grades will be rounded up to the nearest integer value
 	roundto50 : None
 		If set, all final grades between roundto50 and 50.0 will be rounded to 50.0 (default : None)
 	subset : None
@@ -170,9 +168,9 @@ def course_breakdown_csv(course,filename='course_breakdown.csv',roundup=False,ro
 	course : class
 		A course class object with final grades calculated
 	filename : str
-		Name of file to ouput data to (default: 'output.csv')
+		Name of file to output data to (default: 'output.csv')
 	roundup : bool
-		If True, final grades will be rounded up to the nearest integeger value
+		If True, final grades will be rounded up to the nearest integer value
 	roundto50 : None
 		If set, all final grades between roundto50 and 50.0 will be rounded to 50.0 (default : None)
 	subset : None
@@ -252,7 +250,7 @@ def course_breakdown_csv(course,filename='course_breakdown.csv',roundup=False,ro
 
 	#Header
 
-	outfile.write('ID,Surame,First name,Final Letter Grade,GPA,Total,')
+	outfile.write('ID,Surname,First name,Final Letter Grade,GPA,Total,')
 
 	ncat=0
 
@@ -314,7 +312,7 @@ def course_breakdown_excel(course, filename='course_breakdown.xlsx',
 						   roundup=False, roundto50=None, subset=None):
 	"""Output all course details to an Excel file with optional cell colouring."""
 
-	#Get relevent information from course
+	#Get relavent information from course
 	lowers = np.flip([90, 80, 75, 70, 65, 60, 55, 50, 40, 0])
 	gpa_labels = np.flip(['9', '8', '7', '6', '5', '4', '3', '2', '1', '0'])
 	letter_labels = np.flip(['A+', 'A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'E', 'F'])
@@ -599,28 +597,8 @@ def assessment_breakdown(course,firstname=None,lastname=None,i_d=None,email=None
 		Array location of student in course list
 	"""
 
-	args=np.arange(0,len(course.firstnames),1)
-	matches=np.ones(len(course.firstnames),dtype=bool)
-
-	if firstname is not None:
-		matches*=(course.firstnames==firstname)
-	if lastname is not None:
-		matches*=(course.lastnames==lastname)
-	if i_d is not None:
-		matches*=(course.i_ds==i_d)
-	if email is not None:
-		matches*=(course.emails==email)
-	if arg is not None:
-		matches*=(args==arg)
-
-	if np.sum(matches)>1:
-		print('ERROR: Please provide more identiying information')
-		return -1
-	elif np.sum(matches)==0:
-		print('ERROR: Student Not Found')
-		return -1            
-	else:
-		arg=int(args[matches][0])
+	if arg is None:
+		arg=course._student_search(firstname=firstname,lastname=lastname,i_d=i_d,email=email)
 
 	print(course.firstnames[arg],course.lastnames[arg],course.i_ds[arg])
 
@@ -654,28 +632,8 @@ def grade_breakdown(course,firstname=None,lastname=None,i_d=None,email=None,arg=
 		Array location of student in course list
 	"""
 
-	args=np.arange(0,len(course.firstnames),1)
-	matches=np.ones(len(course.firstnames),dtype=bool)
-
-	if firstname is not None:
-		matches*=(course.firstnames==firstname)
-	if lastname is not None:
-		matches*=(course.lastnames==lastname)
-	if i_d is not None:
-		matches*=(course.i_ds==i_d)
-	if email is not None:
-		matches*=(course.emails==email)
-	if arg is not None:
-		matches*=(args==arg)
-
-	if np.sum(matches)>1:
-		print('ERROR: Please provide more identiying information')
-		return -1
-	elif np.sum(matches)==0:
-		print('ERROR: Student Not Found')
-		return -1            
-	else:
-		arg=int(args[matches][0])
+	if arg is None:
+		arg=course._student_search(firstname=firstname,lastname=lastname,i_d=i_d,email=email)
 
 	print(course.firstnames[arg],course.lastnames[arg],course.i_ds[arg])
 
@@ -726,31 +684,10 @@ def petition(course,firstname=None,lastname=None,i_d=None,email=None,arg=None,se
 		Can be an array
 	"""
 
-	args=np.arange(0,len(course.firstnames),1)
-	matches=np.ones(len(course.firstnames),dtype=bool)
+	if arg is None:
+		arg=course._student_search(firstname=firstname,lastname=lastname,i_d=i_d,email=email)
 
-	if firstname is not None:
-		matches*=(course.firstnames==firstname)
-	if lastname is not None:
-		matches*=(course.lastnames==lastname)
-	if i_d is not None:
-		matches*=(course.i_ds==i_d)
-	if email is not None:
-		matches*=(course.emails==email)
-	if arg is not None:
-		matches*=(args==arg)
-
-	if np.sum(matches)>1:
-		print('ERROR: Please provide more identiying information')
-		return -1
-	elif np.sum(matches)==0:
-		print('ERROR: Student Not Found')
-		return -1            
-	else:
-		arg=int(args[matches][0])
-		print(course.firstnames[arg],course.lastnames[arg],course.i_ds[arg])
-
-
+	print(course.firstnames[arg],course.lastnames[arg],course.i_ds[arg])
 
 	cats=[]
 	weights=[]
@@ -793,7 +730,7 @@ def petition(course,firstname=None,lastname=None,i_d=None,email=None,arg=None,se
 				if course.categories[i]==cats[j]:
 
 					weights[j]+=course.weights[arg][i]
-					weights0[j]=+course.weights0[arg][i]
+					weights0[j]+=course.weights0[arg][i]
 					grades[j]+=((course.grades[arg][i]+penalties[i])*course.weights[arg][i])/100.0
 
 					#Use last date for when grade is posted
@@ -816,16 +753,16 @@ def petition(course,firstname=None,lastname=None,i_d=None,email=None,arg=None,se
 
 
 def grade_maker(grades,lettergrade=False,roundup=False,roundto50=None,gpagrade=False):
-	"""convert an initial grade caluclation to a final form for output
+	"""convert an initial grade calculation to a final form for output
 
 	Parameters
 	----------
 	grades : class
-		initial caluclation of grades
+		initial calculation of grades
 	lettergrade : bool
 		If True, the final grade written to the output file will be a letter grade (default: False)
 	roundup : bool
-		If True, final grades will be rounded up to the nearest integeger value
+		If True, final grades will be rounded up to the nearest integer value
 	roundto50 : None
 		If set, all final grades between roundto50 and 50.0 will be rounded to 50.0 (default : None)
 	gapgrade : bool
@@ -854,12 +791,12 @@ def grade_maker(grades,lettergrade=False,roundup=False,roundto50=None,gpagrade=F
 
 
 def letter_maker(grades): 
-	"""convert an numerical grade caluclation to a letter grade
+	"""convert an numerical grade calculation to a letter grade
 
 	Parameters
 	----------
 	grades : class
-		initial caluclation of grades
+		initial calculation of grades
 	"""
 	letter_grades=np.array([])
 
@@ -875,12 +812,12 @@ def letter_maker(grades):
 	return letter_grades
 
 def gpa_maker(grades): 
-	"""convert an numerical grade caluclation to a letter grade
+	"""convert an numerical grade calculation to a GPA grade
 
 	Parameters
 	----------
 	grades : class
-		initial caluclation of grades
+		initial calculation of grades
 	"""
 	gpa_grades=np.array([])
 

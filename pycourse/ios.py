@@ -19,7 +19,7 @@ def save(course,filename='course.pkl'):
 	return
 
 def load(filename='course.pkl'):
-	"""save course to a pickle file
+	"""load course to a pickle file
 
 	Parameters
 	----------

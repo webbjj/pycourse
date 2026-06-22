@@ -1,176 +1,355 @@
-import pycourse as pyc
+"""Tests for student accommodations.
+
+Accommodations are per-student exceptions that override the course-wide
+grading scheme for a specific individual.  They are added via
+``course.add_accommodation(firstname, category, ...)`` before ``calc_grades``.
+
+Three accommodation types are supported:
+
+  nmisses=n  – excuse up to n zero-grade assessments in the given category
+               (on top of any scheme-level nmisses already in effect).
+  ndrops=n   – drop n additional lowest-scoring assessments (beyond scheme drops).
+  num=k      – excuse the assessment numbered k in the given category regardless
+               of its grade (used for documented absences on a specific date).
+
+Accommodations are additive with the scheme-level exclusions: if the scheme has
+ndrops=1 and a student's accommodation adds ndrops=1, that student effectively
+drops 2 assessments in the category.
+
+Sections
+--------
+1. Exact arithmetic – miss, drop, and named accommodations
+2. Isolation – accommodation only affects the targeted student
+3. Stacking – accommodation adds on top of scheme-level exclusions
+4. Structural invariants – parametrised over many (nc, na, nz) combinations
+"""
 import numpy as np
+import pytest
+import pycourse as pyc
+from helpers import TOL, N, GRADES, make_students, build_course
 
 
-nstudents=10
-expected_grades=np.arange(10,110,10)
+# ===========================================================================
+# 1. Exact arithmetic
+# ===========================================================================
 
-firstnames=np.random.rand(nstudents)
-lastnames=np.random.rand(nstudents)
-emails=np.random.rand(nstudents)
-i_ds=np.random.rand(nstudents)
+def test_miss_accommodation_exact():
+    """Miss accommodation excuses one zero for the specific student.
+
+    Layout
+    ------
+    Cat A weight=60 (3 assessments), Cat B weight=40 (2 assessments).
+    Grades: A=[80, 70, 0], B=[60, 50].
+    Scheme nmisses=0.  Student 0 gets a 1-miss accommodation in cat A.
+
+    Calculation (external reweighting)
+    -----------------------------------
+    After accommodation, A keepers = [T, T, F].
+    Default weights: A=[20, 20, 20], B=[20, 20].
+    After miss: A=[20, 20,  0], B=[20, 20] → sum=80.
+    Scale to 100: each = 20 · (100/80) = 25.
+
+    final = (80·25 + 70·25 + 0 + 60·25 + 50·25) / 100
+          = (2000 + 1750 + 1500 + 1250) / 100 = 65
+    """
+    course = pyc.Course("TEST")
+    course.add_student("F0", "L0", "0", "s@t.com")
+    course.add_assessment("A", 1, [80.0])
+    course.add_assessment("A", 2, [70.0])
+    course.add_assessment("A", 3, [0.0])
+    course.add_assessment("B", 1, [60.0])
+    course.add_assessment("B", 2, [50.0])
+
+    # Accommodation added before calc_grades; it stacks with scheme nmisses=0.
+    course.add_accommodation(firstname="F0", category="A", nmisses=1)
+
+    scheme = pyc.GradingScheme(["A","B"], weights=[60.0, 40.0],
+                                nmisses=0, reweighting="external")
+    course.calc_grades(scheme)
+
+    np.testing.assert_allclose(course.final_grades[0], 65.0, atol=TOL)
 
 
-def course_check(course,nc,na,weights0,nmiss=0,tol=0.001):
+def test_drop_accommodation_exact():
+    """Drop accommodation removes the lowest assessment for the specific student.
 
-		#Check keeper array
-		print('GRADES',course.grades)
-		print('KEEPERS ',nc,na,nstudents,nmiss,course.keepers)
-		assert abs(np.sum(course.keepers)-nc*na*nstudents+nmiss*nc*nstudents) <= tol
-		
-		#Check weights0 array
-		assert len(course.weights0[0]) == int(nc*na)
-		assert np.sum(np.fabs(course.weights0-weights0)) <=tol
-		
-		#Check final grades are as expected
-		assert np.sum(np.fabs(course.final_grades - expected_grades)) <= tol
+    Layout
+    ------
+    Cat A (3 assessments), weight=100.  Grades: [90, 80, 0].
+    Scheme ndrops=0.  Student 0 gets a 1-drop accommodation in cat A.
 
-def test_accommodations_by_miss(tol=0.001):
-	ncats=[1,2,3,4]
-	nassess=[2,3,4,5]
+    After drop, lowest-grade assessment (0) is excluded.
+    Remaining [90, 80] each get weight 50 (external: 100/2 = 50).
+    final = (90·50 + 80·50) / 100 = 85
+    """
+    course = pyc.Course("TEST")
+    course.add_student("F0", "L0", "0", "s@t.com")
+    course.add_assessment("A", 1, [90.0])
+    course.add_assessment("A", 2, [80.0])
+    course.add_assessment("A", 3, [0.0])
 
-	for nc in ncats:
-		for na in nassess:
-			if na==2:
-				nzeros=[1]
-			else:
-				nzeros=[1,2]
+    course.add_accommodation(firstname="F0", category="A", ndrops=1)
 
-			for nz in nzeros:
+    scheme = pyc.GradingScheme(["A"], weights=[100.0],
+                                ndrops=0, reweighting="external")
+    course.calc_grades(scheme)
 
-				cat_names=np.linspace(1,nc,nc).astype(str)
-				cat_weights=np.random.rand(nc)
-				cat_weights*=(100.0/np.sum(cat_weights))
+    np.testing.assert_allclose(course.final_grades[0], 85.0, atol=TOL)
 
-				scheme=pyc.GradingScheme(cat_names,weights=cat_weights,nmisses=0)
 
-				course=pyc.Course('TEST')
-				course.add_students(firstnames,lastnames,emails,i_ds)
+def test_named_accommodation_excuses_specific_assessment():
+    """Named accommodation excuses a specific assessment regardless of its grade.
 
-				print(nc,na,nz,cat_names)
+    Unlike nmisses (which only excuses zeros), a named accommodation with
+    num=k always excludes assessment k from the student's grade, even if
+    the grade is non-zero.
 
-				for i in range(0,nc):
-					for j in range(1,na+1):
-						if j<na+1-nz:
-							course.add_assessment(cat_names[i],j,expected_grades)
-						else:
-							course.add_assessment(cat_names[i],j,np.zeros(nstudents))
+    Grades: [90, 80, 0(excused by num=3)].
+    After exclusion, [90, 80] each 50 → final = (90+80)/2 = 85.
+    """
+    course = pyc.Course("TEST")
+    course.add_student("F0", "L0", "0", "s@t.com")
+    course.add_assessment("A", 1, [90.0])
+    course.add_assessment("A", 2, [80.0])
+    course.add_assessment("A", 3, [0.0])
 
-				for i in range(0,len(firstnames)):
-					for j in range(0,nc):
-						course.add_accommodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],nmisses=nz)
-					print(course.accommodations[i].nmisses.keys())
-					print(course.accommodations[i].nmisses.values())
+    # Excuse assessment number 3 specifically (num is 1-based within the category).
+    course.add_accommodation(firstname="F0", category="A", num=3)
 
-				course.calc_grades(scheme)
+    scheme = pyc.GradingScheme(["A"], weights=[100.0], nmisses=0,
+                                reweighting="external")
+    course.calc_grades(scheme)
 
-				for i in range(0,nstudents):
-					print(nc,na,nz,course.categories,course.final_cat_grades[i],course.grades[i],course.final_grades[i],expected_grades[i],course.keepers[i])
+    np.testing.assert_allclose(course.final_grades[0], 85.0, atol=TOL)
 
-				#Check weights0 array
-				weights0=np.array([])
-				for i in range(0,len(cat_weights)):
-					weights0=np.append(weights0,np.ones(na)*(cat_weights[i]/na))
 
-				course_check(course,nc,na,weights0,nmiss=nz,tol=tol)
+# ===========================================================================
+# 2. Isolation: accommodation only affects the targeted student
+# ===========================================================================
 
-def test_accommodations_by_drop(tol=0.001):
-	ncats=[1,2,3,4]
-	nassess=[2,3,4,5]
+def test_miss_accommodation_does_not_affect_other_students():
+    """A miss accommodation for student 0 must leave students 1 and 2 unchanged.
 
-	for nc in ncats:
-		for na in nassess:
-			if na==2:
-				nzeros=[1]
-			else:
-				nzeros=[1,2]
+    3 students, identical grades: A=[80, 70, 0].
+    Only student 0 has a miss accommodation.
 
-			for nz in nzeros:
+    Student 0: zero excused → [80, 70] each 50 → final = 75
+    Students 1 and 2: zero kept → (80 + 70 + 0) / 3 = 50
+    """
+    course = pyc.Course("TEST")
+    course.add_students(["F0","F1","F2"], ["L0","L1","L2"],
+                        ["0","1","2"], ["a@t.com","b@t.com","c@t.com"])
+    course.add_assessment("A", 1, [80.0, 80.0, 80.0])
+    course.add_assessment("A", 2, [70.0, 70.0, 70.0])
+    course.add_assessment("A", 3, [0.0,  0.0,  0.0])
 
-				cat_names=np.linspace(1,nc,nc).astype(str)
-				cat_weights=np.random.rand(nc)
-				cat_weights*=(100.0/np.sum(cat_weights))
+    # Only F0 gets the accommodation.
+    course.add_accommodation(firstname="F0", category="A", nmisses=1)
 
-				scheme=pyc.GradingScheme(cat_names,weights=cat_weights,nmisses=0)
+    scheme = pyc.GradingScheme(["A"], weights=[100.0], nmisses=0,
+                                reweighting="external")
+    course.calc_grades(scheme)
 
-				course=pyc.Course('TEST')
-				course.add_students(firstnames,lastnames,emails,i_ds)
+    # Accommodated student: zero excused → average of [80, 70] = 75.
+    np.testing.assert_allclose(course.final_grades[0], 75.0, atol=TOL)
+    # Others: all three kept → average of [80, 70, 0] = 50.
+    expected_others = (80.0 + 70.0 + 0.0) / 3.0
+    np.testing.assert_allclose(course.final_grades[1], expected_others, atol=TOL)
+    np.testing.assert_allclose(course.final_grades[2], expected_others, atol=TOL)
 
-				print(nc,na,nz,cat_names)
 
-				for i in range(0,nc):
-					for j in range(1,na+1):
-						if j<na+1-nz:
-							course.add_assessment(cat_names[i],j,expected_grades)
-						else:
-							course.add_assessment(cat_names[i],j,np.zeros(nstudents))
+def test_drop_accommodation_does_not_affect_other_students():
+    """A drop accommodation for student 1 must leave student 0 unchanged.
 
-				for i in range(0,len(firstnames)):
-					for j in range(0,nc):
-						course.add_accommodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],ndrops=nz)
-					print(course.accommodations[i].nmisses.keys())
-					print(course.accommodations[i].nmisses.values())
+    Grades: A=[90, 60, 30] for both students.
+    Student 0: no accommodation, all kept → (90+60+30)/3 = 60.
+    Student 1: 1-drop accommodation, lowest (30) removed → (90+60)/2 = 75.
+    """
+    course = pyc.Course("TEST")
+    course.add_students(["F0","F1"], ["L0","L1"], ["0","1"],
+                        ["a@t.com","b@t.com"])
+    course.add_assessment("A", 1, [90.0, 90.0])
+    course.add_assessment("A", 2, [60.0, 60.0])
+    course.add_assessment("A", 3, [30.0, 30.0])
 
-				course.calc_grades(scheme)
+    # Only F1 gets the drop accommodation.
+    course.add_accommodation(firstname="F1", category="A", ndrops=1)
 
-				for i in range(0,nstudents):
-					print(nc,na,nz,course.categories,course.final_cat_grades[i],course.grades[i],course.final_grades[i],expected_grades[i],course.keepers[i])
+    scheme = pyc.GradingScheme(["A"], weights=[100.0], ndrops=0,
+                                reweighting="external")
+    course.calc_grades(scheme)
 
-				#Check weights0 array
-				weights0=np.array([])
-				for i in range(0,len(cat_weights)):
-					weights0=np.append(weights0,np.ones(na)*(cat_weights[i]/na))
+    # Student 0: all 3 kept → (90+60+30)/3 = 60.
+    np.testing.assert_allclose(course.final_grades[0], 60.0, atol=TOL)
+    # Student 1: lowest (30) dropped → (90+60)/2 = 75.
+    np.testing.assert_allclose(course.final_grades[1], 75.0, atol=TOL)
 
-				course_check(course,nc,na,weights0,nmiss=nz,tol=tol)
 
-def test_accommodations_by_name(tol=0.001):
-	ncats=[1,2,3,4]
-	nassess=[2,3,4,5]
+# ===========================================================================
+# 3. Stacking: accommodation adds on top of scheme-level exclusions
+# ===========================================================================
 
-	for nc in ncats:
-		for na in nassess:
-			if na==2:
-				nzeros=[1]
-			else:
-				nzeros=[1,2]
+def test_accommodation_stacks_with_scheme_drops():
+    """Accommodation ndrops stacks with the scheme ndrops for that student.
 
-			for nz in nzeros:
+    Scheme ndrops=1 already drops 1 lowest assessment course-wide.
+    Student 0 gets an additional accommodation ndrops=1 → total drops=2.
 
-				cat_names=np.linspace(1,nc,nc).astype(str)
-				cat_weights=np.random.rand(nc)
-				cat_weights*=(100.0/np.sum(cat_weights))
+    Grades: [90, 80, 50, 20].  Drop 2 lowest (50 and 20) → keep [90, 80].
+    Remaining each get weight 50 → final = (90+80)/2 = 85.
+    """
+    course = pyc.Course("TEST")
+    course.add_student("F0", "L0", "0", "s@t.com")
+    for j, g in enumerate([90.0, 80.0, 50.0, 20.0]):
+        course.add_assessment("A", j + 1, [g])
 
-				scheme=pyc.GradingScheme(cat_names,weights=cat_weights,nmisses=0)
+    # Accommodation adds 1 more drop on top of the scheme's 1 drop.
+    course.add_accommodation(firstname="F0", category="A", ndrops=1)
 
-				course=pyc.Course('TEST')
-				course.add_students(firstnames,lastnames,emails,i_ds)
+    scheme = pyc.GradingScheme(["A"], weights=[100.0], ndrops=1,
+                                reweighting="external")
+    course.calc_grades(scheme)
 
-				print(nc,na,nz,cat_names)
+    # With 2 total drops, the two worst grades (50, 20) are removed.
+    np.testing.assert_allclose(course.final_grades[0], 85.0, atol=TOL)
 
-				for i in range(0,nc):
-					for j in range(1,na+1):
-						if j<na+1-nz:
-							course.add_assessment(cat_names[i],j,expected_grades)
-						else:
-							course.add_assessment(cat_names[i],j,np.zeros(nstudents))
 
-				for i in range(0,len(firstnames)):
-					for j in range(0,nc):
-						course.add_accommodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],num=na)
-						if nz==2: course.add_accommodation(firstname=firstnames[i],lastname=lastnames[i],category=cat_names[j],num=na-1)
+# ===========================================================================
+# 4. Structural invariants over many (nc, na, nz) combinations
+# ===========================================================================
 
-					print(course.accommodations[i].nmisses.keys())
-					print(course.accommodations[i].nmisses.values())
+@pytest.mark.parametrize("nc,na,nz", [
+    (1, 2, 1), (1, 3, 1), (1, 3, 2),
+    (2, 2, 1), (2, 4, 1), (2, 4, 2),
+    (3, 3, 1), (4, 5, 2),
+])
+def test_miss_accommodation_structural_invariants(nc, na, nz):
+    """Miss accommodation applied to every student produces the same invariants
+    as the scheme-level nmisses parameter.
 
-				course.calc_grades(scheme)
+    Construction
+    ------------
+    Scheme nmisses=0 (no course-wide excuse).  Every student gets a per-category
+    accommodation of nmisses=nz.  The last nz assessments in each category have
+    grade 0 and should be excused.
 
-				for i in range(0,nstudents):
-					print(nc,na,nz,course.categories,course.final_cat_grades[i],course.grades[i],course.final_grades[i],expected_grades[i],course.keepers[i])
+    After excusing zeros, only the first (na-nz) assessments remain.  These all
+    carry GRADES, so final_grades must equal GRADES.
 
-				#Check weights0 array
-				weights0=np.array([])
-				for i in range(0,len(cat_weights)):
-					weights0=np.append(weights0,np.ones(na)*(cat_weights[i]/na))
+    Structural invariants checked
+    --------------------------------
+    - keepers count = nc · (na-nz) · N
+    - sum(weights[i]) == 100
+    - final_grades == GRADES
+    """
+    rng = np.random.default_rng(nc * 100 + na * 10 + nz)
+    raw_w = rng.dirichlet(np.ones(nc)) * 100.0
+    cat_names = [str(i) for i in range(nc)]
 
-				course_check(course,nc,na,weights0,nmiss=nz,tol=tol)
+    grade_cols = []
+    categories  = []
+    for i in range(nc):
+        for j in range(1, na + 1):
+            g = GRADES if j <= na - nz else np.zeros(N)
+            grade_cols.append(g)
+            categories.append(cat_names[i])
 
+    # Build the course without scheme-level misses.
+    course, scheme = build_course(
+        grade_cols, categories,
+        dict(zip(cat_names, raw_w)),
+        nmisses=0, reweighting="external",
+    )
+    # Give every student a miss accommodation in each category.
+    for i in range(N):
+        for cat in cat_names:
+            course.add_accommodation(firstname=f"F{i}", category=cat, nmisses=nz)
+    course.calc_grades(scheme)
+
+    assert abs(np.sum(course.keepers) - nc * na * N + nz * nc * N) < TOL
+    np.testing.assert_allclose(np.sum(course.weights, axis=1), 100.0, atol=TOL)
+    np.testing.assert_allclose(course.final_grades, GRADES, atol=TOL)
+
+
+@pytest.mark.parametrize("nc,na,nz", [
+    (1, 2, 1), (1, 3, 1), (1, 3, 2),
+    (2, 2, 1), (2, 4, 1), (2, 4, 2),
+    (3, 3, 1), (4, 5, 2),
+])
+def test_drop_accommodation_structural_invariants(nc, na, nz):
+    """Drop accommodation applied to every student produces the same invariants
+    as the scheme-level ndrops parameter.
+
+    Scheme ndrops=0.  Every student gets a per-category accommodation of
+    ndrops=nz.  The last nz assessments have grade 0 and are the lowest, so
+    they are the ones that get dropped.
+    """
+    rng = np.random.default_rng(nc * 200 + na * 20 + nz)
+    raw_w = rng.dirichlet(np.ones(nc)) * 100.0
+    cat_names = [str(i) for i in range(nc)]
+
+    grade_cols = []
+    categories  = []
+    for i in range(nc):
+        for j in range(1, na + 1):
+            g = GRADES if j <= na - nz else np.zeros(N)
+            grade_cols.append(g)
+            categories.append(cat_names[i])
+
+    course, scheme = build_course(
+        grade_cols, categories,
+        dict(zip(cat_names, raw_w)),
+        ndrops=0, reweighting="external",
+    )
+    # Give every student a drop accommodation in each category.
+    for i in range(N):
+        for cat in cat_names:
+            course.add_accommodation(firstname=f"F{i}", category=cat, ndrops=nz)
+    course.calc_grades(scheme)
+
+    assert abs(np.sum(course.keepers) - nc * na * N + nz * nc * N) < TOL
+    np.testing.assert_allclose(np.sum(course.weights, axis=1), 100.0, atol=TOL)
+    np.testing.assert_allclose(course.final_grades, GRADES, atol=TOL)
+
+
+@pytest.mark.parametrize("nc,na,nz", [
+    (1, 2, 1), (1, 3, 1), (1, 3, 2),
+    (2, 2, 1), (2, 4, 1), (2, 4, 2),
+    (3, 3, 1), (4, 5, 2),
+])
+def test_named_accommodation_structural_invariants(nc, na, nz):
+    """Named (num) accommodation applied to every student excuses specific assessments.
+
+    Each student is given accommodations that excuse assessment num=na (and
+    num=na-1 when nz==2) in each category.  Those assessments have grade 0,
+    so the keepers count and final grades should match the miss/drop pattern.
+    """
+    rng = np.random.default_rng(nc * 300 + na * 30 + nz)
+    raw_w = rng.dirichlet(np.ones(nc)) * 100.0
+    cat_names = [str(i) for i in range(nc)]
+
+    grade_cols = []
+    categories  = []
+    for i in range(nc):
+        for j in range(1, na + 1):
+            g = GRADES if j <= na - nz else np.zeros(N)
+            grade_cols.append(g)
+            categories.append(cat_names[i])
+
+    course, scheme = build_course(
+        grade_cols, categories,
+        dict(zip(cat_names, raw_w)),
+        nmisses=0, reweighting="external",
+    )
+    # Excuse the last nz assessments (by num) for every student in every cat.
+    for i in range(N):
+        for cat in cat_names:
+            course.add_accommodation(firstname=f"F{i}", category=cat, num=na)
+            if nz == 2:
+                # When nz=2, excuse the second-to-last assessment as well.
+                course.add_accommodation(firstname=f"F{i}", category=cat, num=na - 1)
+    course.calc_grades(scheme)
+
+    assert abs(np.sum(course.keepers) - nc * na * N + nz * nc * N) < TOL
+    np.testing.assert_allclose(np.sum(course.weights, axis=1), 100.0, atol=TOL)
+    np.testing.assert_allclose(course.final_grades, GRADES, atol=TOL)

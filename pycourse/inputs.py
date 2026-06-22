@@ -14,7 +14,7 @@ def load_gradebook(course,gradefilename,classfilename,verbose=False):
     classfilename : str
         Name of JSON file containing assessment information
     verbose : bool
-        Print matching information to screeen (default: False)
+        Print matching information to screen (default: False)
     """
 
     with open(classfilename, "r", encoding="utf-8") as f:

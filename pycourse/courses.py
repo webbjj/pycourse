@@ -120,7 +120,7 @@ class Course(object):
             Student email addresses
         """
         for i in range(len(firstnames)):
-            add_return=self.add_student(firstnames[i],lastnames[i],i_ds[i],emails[i])
+            self.add_student(firstnames[i],lastnames[i],i_ds[i],emails[i])
 
     def add_assessment(self,category,num,grades,duedate=None,postdate=None,optional=False):
         """Add an assessment to the course
@@ -149,12 +149,9 @@ class Course(object):
         self._update_categories(category)
 
         #Add assessment object
-        self.assessments=np.append(self.assessments,Assessment(category,num,self.catarg[-1],grades,duedate,postdate,optional))
+        self.assessments=np.append(self.assessments,Assessment(category,num,grades,duedate,postdate,optional))
 
-        #Array of all added grades
-        self.all_grades=np.append(self.all_grades,self.assessments[-1].grades)
-        #Reshape all_grades so it has dimentions Number of Assessments x Number of Students)
-        self.grades=self.all_grades.reshape(len(self.assessments),len(grades)).T
+        self.grades = np.array([a.final_grades for a in self.assessments]).T
 
         self._init_grade_arrays()
 
@@ -292,25 +289,18 @@ class Course(object):
             Argument for student's location in course array
         """
 
+
         #Unless arg is specifically given, search for student in course
         if arg is None:
             arg=self._student_search(firstname,lastname,i_d,email)
 
+        #resync assessment grades in case of change
+        self.grades[arg] = np.array([a.final_grades[arg] for a in self.assessments]).T
+
         #Since only one scheme is being used, set nscheme to 1
         self.nscheme[arg]=1
 
-        # Each assessment's weight is either:
-        #   - its category's total weight divided equally among all assessments in that category, or
-        #   - a specific subscheme weight if the category uses unequal weighting.
-        subscheme_index = {cat: 0 for cat in self.cat}
-
-        for i, assess in enumerate(self.assessments):
-            cat = assess.category
-            if scheme.subscheme[cat]:
-                self.weights0[arg, i] = scheme.subweights[cat][subscheme_index[cat]]
-                subscheme_index[cat] += 1
-            else:
-                self.weights0[arg, i] = scheme.weights[cat] / self.cats[cat]
+        self.weights0[arg]=self._calc_weights0(scheme)
 
         #Account for optional assessments, allowed misses, and reweighting schemes
         self.final_grades[arg],self.final_cat_fracs[arg],self.keepers[arg],self.weights[arg]=self._calc_student_grade(self.grades[arg],scheme,self.weights0[arg],accommodation=self.accommodations[arg],penalty=self.penalties[arg])
@@ -369,15 +359,37 @@ class Course(object):
         if arg is None:
             arg=self._student_search(firstname,lastname,i_d,email)
 
+        #resync assessment grades in case of change
+        self.grades[arg] = np.array([a.final_grades[arg] for a in self.assessments]).T
+
         final_grades=np.zeros(len(schemes))
 
         for i,scheme in enumerate(schemes):
-            self.calc_grade(scheme,arg=arg)
-            final_grades[i]=self.final_grades[arg]
+
+            weights0=self._calc_weights0(scheme)
+            final_grade,final_cat_grade,keepers,weights=self._calc_student_grade(self.grades[arg],scheme,weights0,accommodation=self.accommodations[arg],penalty=self.penalties[arg])
+            final_grades[i]=final_grade
 
         maxscheme=np.argmax(final_grades)
         self.calc_grade(schemes[maxscheme],arg=arg)
         self.nscheme[arg]=maxscheme+1
+
+    def _calc_weights0(self,scheme):
+        weights0=np.zeros(len(self.assessments))
+        # Each assessment's weight is either:
+        #   - its category's total weight divided equally among all assessments in that category, or
+        #   - a specific subscheme weight if the category uses unequal weighting.
+        subscheme_index = {cat: 0 for cat in self.cat}
+
+        for j, assess in enumerate(self.assessments):
+            cat = assess.category
+            if scheme.subscheme[cat]:
+                weights0[j] = scheme.subweights[cat][subscheme_index[cat]]
+                subscheme_index[cat] += 1
+            else:
+                weights0[j] = scheme.weights[cat] / self.cats[cat]
+
+        return weights0
 
     def _calc_student_grade(self,grades,scheme,weights0,accommodation=None,penalty=None):
 
@@ -409,7 +421,11 @@ class Course(object):
 
                 if len(accommodation.categories)>0:
                     if cat in accommodation.categories:
-                        if num in accommodation.nums[accommodation.categories==cat]:
+
+                        acc_nums = [accommodation.nums[k] for k in range(len(accommodation.categories))
+                                    if accommodation.categories[k] == cat]
+
+                        if num in acc_nums:
                             keepers[j]=False
                             nmiss_extra=0
                         elif cat in accommodation.nmisses.keys():
@@ -507,8 +523,8 @@ class Course(object):
                             print('DEBUG3:',newcat,np.sum(newcatmatch),np.sum(newcatmatchcount),weight_diff/(np.sum(catmatch)-np.sum(catmatchcount)))
                         
 
-        #Scale keeper weights
-        if np.sum(weights)<100.0:
+        #Scale keeper weights (guard against all-zero when every optional is missed)
+        if 0.0 < np.sum(weights) < 100.0:
             weights*=100.0/np.sum(weights)
 
         #Find penalties
@@ -531,7 +547,7 @@ class Course(object):
         #Sanity check
         diff=abs(np.sum(final_cat_grade) - final_grade + final_penalty)
         if diff > 0.001:
-            print('GRADE SUM ERROR2',i,final_cat_grade,np.sum(final_cat_grade),final_grade,final_penalty)
+            print('GRADE SUM ERROR2',final_cat_grade,np.sum(final_cat_grade),final_grade,final_penalty)
 
         return final_grade,final_cat_grade,keepers,weights
 
@@ -566,7 +582,7 @@ class Course(object):
         identifier : str
             A single str or array of strings with identifying information to be outputted (e.g. 'firstname', 'lastname', 'email', and/or 'i_d') (default: 'i_d')
         filename : str
-            Name of file to ouput data to (default: 'output.csv')
+            Name of file to output data to (default: 'output.csv')
         header : bool
             If True, a header is included in the output file that labels each column (default: False)
         assessments : bool
@@ -582,7 +598,7 @@ class Course(object):
         lettergrade : bool
             If True, the final grade written to the output file will be a letter grade (default: False)
         roundup : bool
-            If True, final grades will be rounded up to the nearest integeger value
+            If True, final grades will be rounded up to the nearest integer value
         roundto50 : None
             If set, all final grades between roundto50 and 50.0 will be rounded to 50.0 (default : None)
         subset : None
