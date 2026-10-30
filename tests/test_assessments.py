@@ -4,9 +4,9 @@ The Assessment class stores per-assessment grades and, optionally, per-question
 submission data.  It exposes two grade arrays:
 
   grades       – the original grades as loaded; never modified after __init__.
-  final_grades – a copy of grades that can be adjusted via adjust_grades() and reset
-                 back via reset().  This is the array that course.grades is
-                 built from.
+  final_grades – a copy of grades that can be adjusted via adjust_question_grades(),
+                 adjust_grade(), or adjust_grades(), and reset back via reset().
+                 This is the array that course.grades is built from.
 
 Sections
 --------
@@ -15,7 +15,9 @@ Sections
 3. add_student / add_students
 4. add_submissions – per-question scores, question means/stds
 5. add_questions   – options, answers, answer_args
-6. adjust          – bonus treatment (rescaling) and drop treatment
+6. adjust_question_grades – bonus/drop treatment applied to all students
+6c. adjust_grade  – single-student adjustment (direct grade or question-based)
+6d. adjust_grades – bulk direct grade assignment
 7. reset           – restores final_grades to original grades
 8. Course sync     – course.grades reflects assessment adjustments after calc_grades
 """
@@ -62,7 +64,7 @@ def test_final_grades_equals_grades_on_init():
 def test_final_grades_is_independent_copy_of_grades():
     """final_grades must be a deep copy: mutating grades must not affect final_grades.
 
-    This is the core isolation invariant — adjust_grades() modifies final_grades but
+    This is the core isolation invariant — adjust_question_grades() modifies final_grades but
     grades should always preserve the original scores as loaded.
     """
     a = Assessment("A", 1, [80.0, 70.0, 60.0])
@@ -97,12 +99,12 @@ def test_analyze_computes_correct_std():
     np.testing.assert_allclose(a.std, np.std([60.0, 80.0, 100.0]), atol=TOL)
 
 
-def test_analyze_updates_mean_after_adjust_grades():
-    """_analyze is called inside adjust_grades(), so mean must reflect final_grades."""
+def test_analyze_updates_mean_after_adjust_question_grades():
+    """_analyze is called inside adjust_question_grades(), so mean must reflect final_grades."""
     a = Assessment("A", 1, [60.0, 80.0])
     scores = np.ones((2, 5))
     a.add_submissions(scores=scores)   # nq = 5
-    a.adjust_grades([0], treatment='bonus')   # grades scale by 5/4
+    a.adjust_question_grades([0], treatment='bonus')   # grades scale by 5/4
     # final_grades = [75.0, 100.0]; mean = 87.5
     np.testing.assert_allclose(a.mean, 87.5, atol=TOL)
 
@@ -228,7 +230,7 @@ def test_add_questions_broadcasts_1d_options():
 
 
 # ===========================================================================
-# 6. adjust
+# 6. adjust_question_grades – applied to all students
 # ===========================================================================
 
 # ---------------------------------------------------------------------------
@@ -247,7 +249,7 @@ def test_adjust_bonus_scales_final_grades_by_nq_ratio():
     a = Assessment("A", 1, [80.0, 60.0])
     scores = np.ones((2, 5), dtype=float)
     a.add_submissions(scores=scores)   # sets nq = 5
-    a.adjust_grades([0], treatment='bonus')
+    a.adjust_question_grades([0], treatment='bonus')
     expected = np.array([80.0, 60.0]) * 5.0 / 4.0   # [100.0, 75.0]
     np.testing.assert_allclose(a.final_grades, expected, atol=TOL)
 
@@ -262,17 +264,17 @@ def test_adjust_bonus_caps_at_100():
     a = Assessment("A", 1, [90.0, 100.0])
     scores = np.ones((2, 5), dtype=float)
     a.add_submissions(scores=scores)
-    a.adjust_grades([0], treatment='bonus')
+    a.adjust_question_grades([0], treatment='bonus')
     np.testing.assert_allclose(a.final_grades, [100.0, 100.0], atol=TOL)
 
 
 def test_adjust_bonus_does_not_modify_original_grades():
-    """adjust_grades() must only change final_grades; grades must remain untouched."""
+    """adjust_question_grades() must only change final_grades; grades must remain untouched."""
     original = [80.0, 60.0]
     a = Assessment("A", 1, original)
     scores = np.ones((2, 5), dtype=float)
     a.add_submissions(scores=scores)
-    a.adjust_grades([0], treatment='bonus')
+    a.adjust_question_grades([0], treatment='bonus')
     np.testing.assert_allclose(a.grades, original, atol=TOL)
 
 
@@ -294,7 +296,7 @@ def test_adjust_drop_raises_grade_for_student_who_missed_question():
                        [1, 1, 1, 0, 1]],  # S2: Q3 wrong (different question)
                       dtype=float)
     a.add_submissions(scores=scores)
-    a.adjust_grades([0], treatment='drop')   # drop Q0
+    a.adjust_question_grades([0], treatment='drop')   # drop Q0
 
     # S0: Q0 score=0 → nq=4, sum=4 → 100*4/4 = 100
     np.testing.assert_allclose(a.final_grades[0], 100.0, atol=TOL)
@@ -314,7 +316,7 @@ def test_adjust_drop_leaves_unchanged_students_who_answered_correctly():
                        [1, 1, 1, 1, 1],
                        [1, 1, 1, 0, 1]], dtype=float)
     a.add_submissions(scores=scores)
-    a.adjust_grades([0], treatment='drop')
+    a.adjust_question_grades([0], treatment='drop')
 
     # S1 and S2 answered Q0 right → no change from original grades.
     np.testing.assert_allclose(a.final_grades[1],  80.0, atol=TOL)
@@ -329,8 +331,100 @@ def test_adjust_drop_does_not_modify_original_grades():
                        [1, 1, 1, 1, 1],
                        [1, 1, 1, 0, 1]], dtype=float)
     a.add_submissions(scores=scores)
-    a.adjust_grades([0], treatment='drop')
+    a.adjust_question_grades([0], treatment='drop')
     np.testing.assert_allclose(a.grades, grades, atol=TOL)
+
+
+# ===========================================================================
+# 6c. adjust_grade – single-student adjustments
+# ===========================================================================
+
+def test_adjust_grade_sets_direct_grade_by_arg():
+    """adjust_grade(arg=n, grade=v) must set final_grades[n] to v exactly."""
+    a = Assessment("A", 1, [60.0, 80.0, 100.0])
+    a.adjust_grade(arg=1, grade=95.0)
+    np.testing.assert_allclose(a.final_grades[1], 95.0, atol=TOL)
+    # Other students must be untouched.
+    np.testing.assert_allclose(a.final_grades[0], 60.0, atol=TOL)
+    np.testing.assert_allclose(a.final_grades[2], 100.0, atol=TOL)
+
+
+def test_adjust_grade_does_not_modify_original_grades():
+    """adjust_grade() must only change final_grades; grades must remain untouched."""
+    original = [60.0, 80.0, 100.0]
+    a = Assessment("A", 1, original)
+    a.adjust_grade(arg=0, grade=95.0)
+    np.testing.assert_allclose(a.grades, original, atol=TOL)
+
+
+def test_adjust_grade_finds_student_by_name():
+    """When arg is None, adjust_grade must locate the student via _student_search."""
+    a = Assessment("A", 1, [60.0, 80.0])
+    a.add_students(["Alice", "Bob"], ["Smith", "Jones"], ["001", "002"],
+                   ["alice@t.com", "bob@t.com"])
+    a.adjust_grade(firstname="Bob", lastname="Jones", grade=99.0)
+    np.testing.assert_allclose(a.final_grades[1], 99.0, atol=TOL)
+    # Alice must be untouched.
+    np.testing.assert_allclose(a.final_grades[0], 60.0, atol=TOL)
+
+
+def test_adjust_grade_bonus_applies_only_to_target_student():
+    """adjust_grade with qargs+bonus must rescale only the targeted student.
+
+    Setup: 2 students, 5 questions, drop 1 as bonus.
+    Student 0: 60 × 5/4 = 75.0.  Student 1 (not targeted): stays at 80.0.
+    """
+    a = Assessment("A", 1, [60.0, 80.0])
+    scores = np.ones((2, 5), dtype=float)
+    a.add_submissions(scores=scores)
+    a.adjust_grade(arg=0, qargs=[0], treatment='bonus')
+    np.testing.assert_allclose(a.final_grades[0], 75.0, atol=TOL)
+    np.testing.assert_allclose(a.final_grades[1], 80.0, atol=TOL)
+
+
+def test_adjust_grade_drop_applies_only_to_target_student():
+    """adjust_grade with qargs+drop must recalculate only the targeted student.
+
+    Student 0 scored 0 on Q0; dropping Q0 gives 4/4 = 100.
+    Student 1 scored 1 on Q0 and is not targeted, so stays at 80.0.
+    """
+    a = Assessment("A", 1, [60.0, 80.0])
+    scores = np.array([[0, 1, 1, 1, 1],   # S0: Q0 wrong
+                       [1, 1, 1, 1, 1]],  # S1: all right
+                      dtype=float)
+    a.add_submissions(scores=scores)
+    a.adjust_grade(arg=0, qargs=[0], treatment='drop')
+    np.testing.assert_allclose(a.final_grades[0], 100.0, atol=TOL)
+    np.testing.assert_allclose(a.final_grades[1],  80.0, atol=TOL)
+
+
+def test_adjust_grade_caps_bonus_result_at_100():
+    """A bonus rescaling that exceeds 100 must be clamped to 100."""
+    a = Assessment("A", 1, [90.0])
+    scores = np.ones((1, 5), dtype=float)
+    a.add_submissions(scores=scores)
+    a.adjust_grade(arg=0, qargs=[0], treatment='bonus')  # 90 × 5/4 = 112.5 → 100
+    np.testing.assert_allclose(a.final_grades[0], 100.0, atol=TOL)
+
+
+# ===========================================================================
+# 6d. adjust_grades – bulk direct grade assignment
+# ===========================================================================
+
+def test_adjust_grades_replaces_all_final_grades():
+    """adjust_grades(new_grades) must overwrite every student's final_grade."""
+    a = Assessment("A", 1, [60.0, 80.0, 70.0])
+    new_grades = [85.0, 75.0, 65.0]
+    a.adjust_grades(new_grades)
+    np.testing.assert_allclose(a.final_grades, new_grades, atol=TOL)
+
+
+def test_adjust_grades_does_not_modify_original_grades():
+    """adjust_grades() must only change final_grades; grades must remain untouched."""
+    original = [60.0, 80.0, 70.0]
+    a = Assessment("A", 1, original)
+    a.adjust_grades([85.0, 75.0, 65.0])
+    np.testing.assert_allclose(a.grades, original, atol=TOL)
 
 
 # ===========================================================================
@@ -343,7 +437,7 @@ def test_reset_restores_final_grades_to_original_after_bonus():
     a = Assessment("A", 1, original)
     scores = np.ones((2, 5), dtype=float)
     a.add_submissions(scores=scores)
-    a.adjust_grades([0], treatment='bonus')
+    a.adjust_question_grades([0], treatment='bonus')
 
     # Confirm the adjust actually changed something, so the reset is non-trivial.
     assert not np.allclose(a.final_grades, original)
@@ -360,7 +454,7 @@ def test_reset_restores_final_grades_to_original_after_drop():
                        [1, 1, 1, 1, 1],
                        [1, 1, 1, 0, 1]], dtype=float)
     a.add_submissions(scores=scores)
-    a.adjust_grades([0], treatment='drop')
+    a.adjust_question_grades([0], treatment='drop')
     a.reset()
     np.testing.assert_allclose(a.final_grades, grades, atol=TOL)
 
@@ -371,7 +465,7 @@ def test_reset_does_not_affect_grades():
     a = Assessment("A", 1, original)
     scores = np.ones((2, 5), dtype=float)
     a.add_submissions(scores=scores)
-    a.adjust_grades([0], treatment='bonus')
+    a.adjust_question_grades([0], treatment='bonus')
     a.reset()
     np.testing.assert_allclose(a.grades, original, atol=TOL)
 
@@ -382,7 +476,7 @@ def test_reset_updates_mean_to_reflect_restored_grades():
     a = Assessment("A", 1, [80.0, 60.0])
     scores = np.ones((2, 5), dtype=float)
     a.add_submissions(scores=scores)
-    a.adjust_grades([0], treatment='bonus')
+    a.adjust_question_grades([0], treatment='bonus')
     a.reset()
     np.testing.assert_allclose(a.mean, 70.0, atol=TOL)   # mean of [80, 60]
 
@@ -421,7 +515,7 @@ def test_course_grades_synced_after_direct_final_grades_modification():
 
 
 def test_course_grades_synced_after_adjust_method():
-    """Using the adjust_grades() method on an assessment and re-running calc_grades must
+    """Using the adjust_question_grades() method on an assessment and re-running calc_grades must
     propagate the adjusted final_grades through to course.grades and course.final_grades.
 
     Setup
@@ -442,7 +536,7 @@ def test_course_grades_synced_after_adjust_method():
     # Adjust the assessment: 5 questions, drop 1 as bonus.
     scores = np.ones((2, 5), dtype=float)
     course.assessments[0].add_submissions(scores=scores)
-    course.assessments[0].adjust_grades([0], treatment='bonus')
+    course.assessments[0].adjust_question_grades([0], treatment='bonus')
     # assessment.final_grades is now [75.0, 100.0]
 
     # Recalculate — the resync step must pull in the adjusted values.
@@ -465,7 +559,7 @@ def test_course_grades_synced_after_reset():
     # Adjust, then reset.
     scores = np.ones((1, 5), dtype=float)
     course.assessments[0].add_submissions(scores=scores)
-    course.assessments[0].adjust_grades([0], treatment='bonus')
+    course.assessments[0].adjust_question_grades([0], treatment='bonus')
     course.assessments[0].reset()
 
     # After reset, recalculating should give the original grade.
@@ -491,7 +585,7 @@ def test_course_grades_sync_with_multiple_assessments():
     # Adjust only the first assessment.
     scores = np.ones((2, 5), dtype=float)
     course.assessments[0].add_submissions(scores=scores)
-    course.assessments[0].adjust_grades([0], treatment='bonus')
+    course.assessments[0].adjust_question_grades([0], treatment='bonus')
 
     course.calc_grades(scheme)
 

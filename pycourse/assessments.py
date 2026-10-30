@@ -42,6 +42,7 @@ class Assessment(object):
 
         self.submissions=np.array([])
         self.scores=np.array([])
+        self.graders=np.array([])
         self.options=np.array([])
         self.answers=np.array([])
         self.answer_args=np.array([])
@@ -94,7 +95,7 @@ class Assessment(object):
             self.add_student(firstnames[i],lastnames[i],i_ds[i],emails[i])
 
 
-    def add_submissions(self,submissions=None,scores=None):
+    def add_submissions(self,submissions=None,scores=None,graders=None):
         """Add submissions to specific questions
 
         Parameters
@@ -103,7 +104,12 @@ class Assessment(object):
             Student submissions
         scores : float
             Student scores on each submission
+        graders : array
+            Identifiers that mark who graded each submission
         """
+
+        if graders is not None:
+            self.graders=graders
 
         if submissions is not None: 
             self.submissions=submissions
@@ -149,17 +155,11 @@ class Assessment(object):
 
         self._analyze()
 
-    def adjust_grade(self,qargs=None,treatment='bonus',grade=None,firstname=None,lastname=None,i_d=None,email=None,arg=None):
+    def adjust_grade(self,firstname=None,lastname=None,i_d=None,email=None,arg=None,grade=None,qargs=None,treatment='bonus'):
         """Adjust student final grades
 
         Parameters
         ----------
-        qargs : int
-            Array argument for questions that require adjustment
-        treatment : str
-            Method of adjustment, with no grades over 100 allowed
-                -- if bonus, the question is treated as a bonus question
-                -- if drop, question is dropped completely whether answered correctly or not
         grade : float
             Directly provided the students adjusted final grade
         firstnames : str
@@ -172,6 +172,14 @@ class Assessment(object):
             Student email addresses
         arg : int
             Argument for student's location in course array
+        grade : float
+            Directly provided the students adjusted final grade
+        qargs : int
+            Array argument for questions that require adjustment
+        treatment : str
+            Method of adjustment, with no grades over 100 allowed
+                -- if bonus, the question is treated as a bonus question
+                -- if drop, question is dropped completely whether answered correctly or not
         """
 
         #Unless arg is specifically given, search for student in course
@@ -199,8 +207,26 @@ class Assessment(object):
 
         self._analyze()
 
-    def adjust_grades(self,qargs,treatment='bonus'):
-        """Adjust student final grades
+    def adjust_grades(self,grades, args=None):
+        """Adjust student final grades for select questions
+
+        Parameters
+        ----------
+        grade : float
+            Directly provided the students adjusted final grade
+        args : int
+            Arguments for student's location in course array (default:None means all grades adjusted)
+        """
+
+        if args is None:
+            for i in range(0,len(self.grades)):
+                self.adjust_grade(arg=i,grade=grades[i])
+        else:
+            for arg,i in enumerate(args):
+                self.adjust_grade(arg=arg,grade=grades[i])
+
+    def adjust_question_grades(self,qargs,treatment='bonus'):
+        """Adjust student final grades for select questions
 
         Parameters
         ----------
@@ -213,7 +239,7 @@ class Assessment(object):
         """
 
         for i in range(0,len(self.grades)):
-            self.adjust_grade(qargs,treatment=treatment,arg=i)
+            self.adjust_grade(arg=i,qargs=qargs,treatment=treatment)
 
     def reset(self):
         """Reset adjust grades to original grades
