@@ -1,5 +1,6 @@
 import numpy as np
 import json
+import re
 
 def load_gradebook(course,gradefilename,classfilename,verbose=False):
     
@@ -17,7 +18,7 @@ def load_gradebook(course,gradefilename,classfilename,verbose=False):
         Print matching information to screen (default: False)
     """
 
-    with open(classfilename, "r", encoding="utf-8") as f:
+    with open(classfilename, "r", encoding="utf-8-sig") as f:
         assessments = json.load(f) 
         
     file=open(gradefilename,'r')
@@ -29,7 +30,14 @@ def load_gradebook(course,gradefilename,classfilename,verbose=False):
     course.add_students(gradebook[:,0],gradebook[:,1],gradebook[:,2],gradebook[:,3])
         
     for assess, keywords in assessments.items():
-        for i in range(0,len(header)):
-            if assess in header[i]:
-                if verbose: print(i,header[i],assess,keywords)
-                course.add_assessment(keywords[0],keywords[1],gradebook[:,i].tolist(),duedate=keywords[2],postdate=keywords[3])
+        cols = [i for i, h in enumerate(header) if header_matches(assess, h.strip())]
+        if len(cols) != 1:
+            found = [header[i].strip() for i in cols]
+            raise ValueError(f'"{assess}" matched {len(cols)} gradebook columns: {found}')
+        i = cols[0]
+        course.add_assessment(keywords[0], keywords[1], gradebook[:, i].tolist(),
+                              duedate=keywords[2], postdate=keywords[3])
+
+def header_matches(assess, header):
+    pattern = r'(?<![\w.])' + re.escape(assess) + r'(?![\w.])'
+    return re.search(pattern, header) is not None

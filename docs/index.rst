@@ -1,6 +1,8 @@
 pycourse
 ========
 
+DOCS ARE A WORK IN PROGRESS
+
 **pycourse** is a Python package for managing and analysing course assessments.
 It handles grade ingestion, grading scheme calculations, per-student adjustments,
 accommodations, penalties, and a variety of output and analysis tools.

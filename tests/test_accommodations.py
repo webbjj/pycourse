@@ -22,6 +22,7 @@ Sections
 2. Isolation – accommodation only affects the targeted student
 3. Stacking – accommodation adds on top of scheme-level exclusions
 4. Structural invariants – parametrised over many (nc, na, nz) combinations
+5. Input validation – only one accommodation type per call
 """
 import numpy as np
 import pytest
@@ -353,3 +354,17 @@ def test_named_accommodation_structural_invariants(nc, na, nz):
     assert abs(np.sum(course.keepers) - nc * na * N + nz * nc * N) < TOL
     np.testing.assert_allclose(np.sum(course.weights, axis=1), 100.0, atol=TOL)
     np.testing.assert_allclose(course.final_grades, GRADES, atol=TOL)
+
+
+# ===========================================================================
+# 5. Input validation
+# ===========================================================================
+
+def test_add_accommodation_rejects_multiple_types():
+    """Specifying more than one of num, ndrop or nmiss in a single call must be
+    rejected with ValueError, and nothing must be stored."""
+    from pycourse.accommodations import Accommodation
+    a = Accommodation("F", "L", "0", "s@t.com")
+    with pytest.raises(ValueError, match="specify only one of num, ndrop or nmiss"):
+        a.add_accommodation("A", num=1, ndrop=1)
+    assert len(a.categories) == 0

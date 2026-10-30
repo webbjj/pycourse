@@ -770,6 +770,8 @@ def grade_maker(grades,lettergrade=False,roundup=False,roundto50=None,gpagrade=F
 		--> Trumps lettergrade
 	"""
 
+	if isinstance(grades,float) or isinstance(grades,int):
+		grades=np.array(grades)
 
 	new_grades=np.zeros(len(grades))
 
@@ -802,6 +804,9 @@ def letter_maker(grades):
 
 	lowers=[90,80,75,70,65,60,55,50,40,0]
 	labels=['A+','A','B+','B','C+','C','D+','D','E','F']
+
+	if isinstance(grades,float) or isinstance(grades,int):
+		grades=np.array(grades)
 
 	for grade in grades:
 

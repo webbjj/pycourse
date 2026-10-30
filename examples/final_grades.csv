@@ -2,12 +2,12 @@ ID,Last Name,First Name,Grade
 1,1,Student,C+
 2,2,Student,C+
 3,3,Student,B
-4,4,Student,B+
+4,4,Student,A
 5,5,Student,A+
 6,6,Student,B+
 7,7,Student,C+
 8,8,Student,C
-9,9,Student,B+
+9,9,Student,A
 10,10,Student,B
 11,11,Student,A
 12,12,Student,A
@@ -17,11 +17,11 @@ ID,Last Name,First Name,Grade
 16,16,Student,C
 17,17,Student,B
 18,18,Student,F
-19,19,Student,B
+19,19,Student,B+
 20,20,Student,C+
 21,21,Student,D
 22,22,Student,A
-23,23,Student,A+
+23,23,Student,A
 24,24,Student,A
 25,25,Student,A
 26,26,Student,A
@@ -31,7 +31,7 @@ ID,Last Name,First Name,Grade
 30,30,Student,B
 31,31,Student,B+
 32,32,Student,C+
-33,33,Student,B
+33,33,Student,B+
 34,34,Student,A
 35,35,Student,A
 36,36,Student,A+
@@ -58,7 +58,7 @@ ID,Last Name,First Name,Grade
 57,57,Student,E
 58,58,Student,A+
 59,59,Student,A
-60,60,Student,B
+60,60,Student,B+
 61,61,Student,F
 62,62,Student,B+
 63,63,Student,A
@@ -76,7 +76,7 @@ ID,Last Name,First Name,Grade
 75,75,Student,A
 76,76,Student,D+
 77,77,Student,D+
-78,78,Student,C+
+78,78,Student,B
 79,79,Student,A+
 80,80,Student,A+
 81,81,Student,C
@@ -147,7 +147,7 @@ ID,Last Name,First Name,Grade
 146,146,Student,A
 147,147,Student,A
 148,148,Student,B
-149,149,Student,A
+149,149,Student,B+
 150,150,Student,A
 151,151,Student,D
 152,152,Student,E
@@ -172,7 +172,7 @@ ID,Last Name,First Name,Grade
 171,171,Student,B
 172,172,Student,A
 173,173,Student,A
-174,174,Student,B+
+174,174,Student,A
 175,175,Student,A
 176,176,Student,F
 177,177,Student,C+

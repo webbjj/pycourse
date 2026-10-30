@@ -10,13 +10,14 @@ pycourse/inputs.py
 pycourse/ios.py
 pycourse/outputs.py
 pycourse/penalties.py
-pycourse/questions.py
+pycourse/questionbanks.py
 pycourse/schemes.py
 pycourse.egg-info/PKG-INFO
 pycourse.egg-info/SOURCES.txt
 pycourse.egg-info/dependency_links.txt
 pycourse.egg-info/top_level.txt
 tests/test_accommodations.py
+tests/test_assessments.py
 tests/test_drops_misses_optional.py
 tests/test_grade_calculations.py
 tests/test_optimization.py

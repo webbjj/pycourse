@@ -307,14 +307,13 @@ def test_final_penalty_calc_recognises_all_keywords(keyword):
 def test_add_penalty_rejects_both_reduction_and_grade():
     """Providing both reduction and grade simultaneously must be rejected.
 
-    The Penalty.add_penalty method must return -1 (error sentinel) and not
-    add anything when both mutually exclusive arguments are supplied.
+    Penalty.add_penalty must raise ValueError and not store anything when both
+    mutually exclusive arguments are supplied.
     """
     from pycourse.penalties import Penalty
     p = Penalty("F", "L", "0", "s@t.com")
-    result = p.add_penalty("A", num=1, reduction=-5, grade=60)
-    # Error sentinel must be returned.
-    assert result == -1
+    with pytest.raises(ValueError, match="specify only one of reduction or grade"):
+        p.add_penalty("A", num=1, reduction=-5, grade=60)
     # The penalty object must remain empty — nothing was stored.
     assert len(p.categories) == 0
 

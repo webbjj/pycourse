@@ -35,6 +35,7 @@ class Course(object):
         self.lastnames=np.array([])
         self.i_ds=np.array([])
         self.emails=np.array([])
+        self.ns=0
 
 
         #Marking schemes and scheme numbers
@@ -104,6 +105,7 @@ class Course(object):
         self.nscheme=np.append(self.nscheme,0)
         self.final_grades=np.append(self.final_grades,0.0)
 
+        self.ns=len(self.final_grades)
 
     def add_students(self,firstnames,lastnames,i_ds,emails):
         """Add an array of students to the course
@@ -122,7 +124,7 @@ class Course(object):
         for i in range(len(firstnames)):
             self.add_student(firstnames[i],lastnames[i],i_ds[i],emails[i])
 
-    def add_assessment(self,category,num,grades,duedate=None,postdate=None,optional=False):
+    def add_assessment(self,category,num,grades,scores=None,duedate=None,postdate=None,optional=False):
         """Add an assessment to the course
 
         Parameters
@@ -133,6 +135,9 @@ class Course(object):
             Assessment number within the category
         grades : float
             Array of student grades
+        scores : float
+            Student scores on each submission 
+            Must be shape nstudents x nquestions
         duedate : str
             Assessment due date (default: None)
         postdate : str
@@ -149,12 +154,10 @@ class Course(object):
         self._update_categories(category)
 
         #Add assessment object
-        self.assessments=np.append(self.assessments,Assessment(category,num,grades,duedate,postdate,optional))
+        self.assessments=np.append(self.assessments,Assessment(category,num,grades,scores,duedate,postdate,optional))
 
-        #Array of all added grades
-        self.all_grades=np.append(self.all_grades,self.assessments[-1].grades)
-        #Reshape all_grades so it has dimensions Number of Assessments x Number of Students)
-        self.grades=self.all_grades.reshape(len(self.assessments),len(grades)).T
+        self.grades = np.array([a.final_grades for a in self.assessments]).T
+        self.scores = np.array([a.scores for a in self.assessments]).T
 
         self._init_grade_arrays()
 
@@ -292,9 +295,13 @@ class Course(object):
             Argument for student's location in course array
         """
 
+
         #Unless arg is specifically given, search for student in course
         if arg is None:
             arg=self._student_search(firstname,lastname,i_d,email)
+
+        #resync assessment grades in case of change
+        self.grades[arg] = np.array([a.final_grades[arg] for a in self.assessments]).T
 
         #Since only one scheme is being used, set nscheme to 1
         self.nscheme[arg]=1
@@ -357,6 +364,9 @@ class Course(object):
         #Unless arg is specifically given, search for student in course
         if arg is None:
             arg=self._student_search(firstname,lastname,i_d,email)
+
+        #resync assessment grades in case of change
+        self.grades[arg] = np.array([a.final_grades[arg] for a in self.assessments]).T
 
         final_grades=np.zeros(len(schemes))
 
@@ -486,7 +496,10 @@ class Course(object):
                 #Sanity Check
                 diff = abs(np.sum(weights[catmatchcount]) - scheme.weights[cat])
                 if diff > 0.001:
-                    print('GRADE SUM ERROR1',j,final_cat_grade,np.sum(final_cat_grade),totweight0,totweights,diff)                    
+                    raise ValueError(
+                        f"Grade calculation error as category weights don't match for {cat}:"
+                        f"{np.sum(weights[catmatchcount])} should equal {scheme.weights[cat]}"
+                    )
 
             elif scheme.reweighting[cat]=='external':
                 if np.sum(catmatchcount)>0:
@@ -507,8 +520,6 @@ class Course(object):
                 weight_diff=np.sum(weights0[catmatch])-np.sum(weights[catmatch])
                 if weight_diff>0:
 
-                    print('DEBUG1:',j,self.ncat[j],weight_diff)
-                    print('DEBUG2:',cat,np.sum(catmatch),np.sum(catmatchcount))
 
                     for k in range(len(self.ncat)):
                         newcat=scheme.categories[k]
@@ -516,7 +527,6 @@ class Course(object):
                             newcatmatch=(self.categories==newcat)
                             newcatmatchcount=(self.categories==newcat)*keepers
                             weights[newcatmatchcount]+=weight_diff/np.sum(newcatmatchcount)
-                            print('DEBUG3:',newcat,np.sum(newcatmatch),np.sum(newcatmatchcount),weight_diff/(np.sum(catmatch)-np.sum(catmatchcount)))
                         
 
         #Scale keeper weights (guard against all-zero when every optional is missed)
@@ -525,7 +535,6 @@ class Course(object):
 
         #Find penalties
         penalties=penalty_calc(self,grades,penalty)
-        #print('DEBUG PENALTIES:',penalties,grades,penalty.categories,penalty.nums,penalty.reductions)
 
         #Calculate final grade and final category grades
         final_grade=np.sum(weights*(grades+penalties))/100.0
@@ -543,9 +552,18 @@ class Course(object):
         #Sanity check
         diff=abs(np.sum(final_cat_grade) - final_grade + final_penalty)
         if diff > 0.001:
-            print('GRADE SUM ERROR2',final_cat_grade,np.sum(final_cat_grade),final_grade,final_penalty)
+            raise ValueError(
+                f"Grade category calculation error as:"
+                f"{np.sum(final_cat_grade)} - {final_grade} + {final_penalty} should be near zero"
+            )
 
         return final_grade,final_cat_grade,keepers,weights
+
+    def find_student(self,firstname=None,lastname=None,i_d=None,email=None):
+        return self._student_search(firstname=None,lastname=None,i_d=None,email=None)
+
+    def student_search(self,firstname=None,lastname=None,i_d=None,email=None):
+        return self._student_search(firstname=None,lastname=None,i_d=None,email=None)
 
     def _student_search(self,firstname=None,lastname=None,i_d=None,email=None):
 
@@ -562,11 +580,15 @@ class Course(object):
             matches*=(self.emails==email)
 
         if np.sum(matches)>1:
-            print('ERROR: Please provide more identiying information')
-            raise ValueError
+            raise ValueError(
+                f"Multiple students found with firstname: {firstname}, lastname: {lastname}, i_d: {i_d}, or email: {email}."
+                f"Provide more information"
+                )
         elif np.sum(matches)==0:
-            print('ERROR: Student Not Found')
-            raise ValueError
+            raise ValueError(
+                f"No student found with firstname: {firstname}, lastname: {lastname}, i_d: {i_d}, or email: {email}."
+                f"Provide more information"
+                )
         else:
             return int(args[matches][0])
 
