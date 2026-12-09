@@ -99,9 +99,9 @@ def output(course,identifier='i_d',filename='output.csv',header=True,assessments
 
 				for identity in identifier:
 					if 'firstname' in identity:
-						outfile.write('%s,' % course.firstnames[i])
+						outfile.write('"%s",' % course.firstnames[i].replace('"', '""'))
 					if 'lastname' in identity:
-						outfile.write('%s,' % course.lastnames[i])
+						outfile.write('"%s",' % course.lastnames[i].replace('"', '""'))
 					if 'email' in identity:
 						outfile.write('%s,' % course.emails[i])
 					if 'i_d' in identity:
@@ -282,8 +282,10 @@ def course_breakdown_csv(course,filename='course_breakdown.csv',roundup=False,ro
 		if subset[i]:
 
 			outfile.write('%s,' % course.i_ds[i])
-			outfile.write('%s,' % course.lastnames[i])
-			outfile.write('%s,' % course.firstnames[i])
+
+			outfile.write('"%s",' % course.lastnames[i].replace('"', '""'))
+			outfile.write('"%s",' % course.firstnames[i].replace('"', '""'))
+
 
 			outfile.write('%s,' % letter_grades[i])
 			outfile.write('%s,' % gpa_grades[i])
@@ -770,15 +772,10 @@ def grade_maker(grades,lettergrade=False,roundup=False,roundto50=None,gpagrade=F
 		--> Trumps lettergrade
 	"""
 
-	if isinstance(grades,float) or isinstance(grades,int):
-		grades=np.array(grades)
-
-	new_grades=np.zeros(len(grades))
+	new_grades = np.array(grades, dtype=float)
 
 	if roundup:
 		new_grades=np.ceil(grades)
-	else:
-		new_grades=grades
 
 	if roundto50 is not None:
 		indx=(new_grades>=roundto50) * (new_grades < 50.0)

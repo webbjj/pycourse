@@ -194,7 +194,9 @@ class Assessment(object):
 
 		#Sanity check:
 		self.ns=len(self.firstnames)
-		assert(self.ns==len(self.grades))
+
+		if self.ns!=len(self.grades):
+			raise ValueError(f'Number of students "{self.ns}" does not match number of grades provided "{len(self.grades)}".')
 
 	def add_questions(self,questions=None,options=None,answers=None,submissions=None):
 		"""Add submissions to specific questions
@@ -248,8 +250,8 @@ class Assessment(object):
 			nstudents,nquestions=submissions.shape
 
 			if answers is not None:
-				scores=(submissions==answers).astype(float)
-				grades=np.sum(scores,1)
+				if len(self.scores)==0: self.scores=(submissions==answers).astype(float)
+				if len(self.grades)==0: self.grades=np.sum(scores,1)
 			
 		if len(self.scores)>0:
 			nstudents,nquestions=self.scores.shape
@@ -419,7 +421,7 @@ class Assessment(object):
 		"""
 
 		if nq is None:
-			nplots=np.arange(0,len(self.options)+1)
+			nplots=np.arange(len(self.unique_questions))
 		elif isinstance(nq,int) or isinstance(nq,float):
 			nplots=[nq]
 		else:

@@ -157,8 +157,7 @@ class Course(object):
         self.assessments=np.append(self.assessments,Assessment(category,num,grades,scores,duedate,postdate,optional))
 
         self.grades = np.array([a.final_grades for a in self.assessments]).T
-        self.scores = np.array([a.scores for a in self.assessments]).T
-
+        
         self._init_grade_arrays()
 
     def _update_categories(self,category):
@@ -461,7 +460,7 @@ class Course(object):
 
             if ndrop>0:
 
-                cat=scheme.categories[j]
+                cat=self.cat[j]
                 catmatcharg=np.argwhere((self.categories==cat)*keepers).flatten()
                 minsortargs=np.argsort(grades)
 
@@ -479,7 +478,7 @@ class Course(object):
 
         for j in range(len(self.ncat)):
 
-            cat=scheme.categories[j]
+            cat=self.cat[j]
 
             catmatch=(self.categories==cat)
             catmatchcount=(self.categories==cat)*keepers
@@ -511,7 +510,7 @@ class Course(object):
 
         for j in range(len(self.ncat)):
 
-            cat=scheme.categories[j]
+            cat=self.cat[j]
             catmatch=(self.categories==cat)
             catmatchcount=(self.categories==cat)*keepers
 
@@ -522,7 +521,7 @@ class Course(object):
 
 
                     for k in range(len(self.ncat)):
-                        newcat=scheme.categories[k]
+                        newcat=self.cat[k]
                         if scheme.reweighting[cat]==newcat:
                             newcatmatch=(self.categories==newcat)
                             newcatmatchcount=(self.categories==newcat)*keepers
@@ -544,7 +543,7 @@ class Course(object):
         final_grade+=final_penalty
 
         for j in range(len(self.ncat)):
-            cat=scheme.categories[j]
+            cat=self.cat[j]
             catmatchcount=(self.categories==cat)*keepers
 
             final_cat_grade[j]=np.sum(weights[catmatchcount]*(grades[catmatchcount]+penalties[catmatchcount]))/100.0

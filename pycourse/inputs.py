@@ -31,12 +31,19 @@ def load_gradebook(course,gradefilename,classfilename,verbose=False):
 
     #Load in class file
 
-    with open(classfilename, "r", encoding="utf-8-sig") as f:
-        coursedata = json.load(f) 
+    if isinstance(classfilename, str):
+        with open(classfilename, "r", encoding="utf-8-sig") as f:
+            coursedata = json.load(f) 
+    elif isinstance(classfilename, dict):
+        coursedata=classfilename
         
-    #Load in gradebok
-    with open(gradefilename, 'r', encoding='utf-8-sig', newline='') as f:
-        rows = [r for r in csv.reader(f) if any(c.strip() for c in r)]
+    #Load in gradebook
+    if isinstance(gradefilename,str):
+        with open(gradefilename, 'r', encoding='utf-8-sig', newline='') as f:
+            rows = [r for r in csv.reader(f) if any(c.strip() for c in r)]
+    elif hasattr(gradefilename, "read"):
+        text = gradefilename.read()
+        rows=text.decode("utf-8-sig") if isinstance(text, bytes) else text.lstrip("﻿")
 
     header = [h.strip() for h in rows[0]]
     gradebook = np.array(rows[1:], dtype=str)
@@ -113,7 +120,7 @@ def _parse_grades(values):
     v=np.char.strip(np.char.strip(np.char.strip(values),'%'))
     
     missing_indx = np.isin(v, list(DEFAULT_MISSING))
-    v = np.where(missing_indx, "0", v).astype(float)
+    v = np.where(missing_indx, "0", v)
 
     try:
         return v.astype(float)

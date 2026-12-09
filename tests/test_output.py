@@ -48,6 +48,7 @@ import numpy as np
 import pytest
 import pycourse as pyc
 from pycourse.outputs import letter_maker, gpa_maker, grade_maker
+import csv
 
 TOL = 1e-6
 TMP = "test_output_tmp.csv"   # temporary file cleaned up by the autouse fixture
@@ -427,3 +428,71 @@ def test_output_gpa_grade_maker_spans_all_bands():
     out = grade_maker(grades, gpagrade=True)
     for i, exp in enumerate(expected_gpa):
         assert out[i] == exp, f"grade={grades[i]}: expected GPA={exp}, got {out[i]}"
+
+# ===========================================================================
+# 5. CSV quoting – values containing commas or quotes
+# ===========================================================================
+#
+# A CSV value containing a comma must be wrapped in double quotes
+# ("Ames, Jr."), and a double quote inside a value must be doubled
+# ("O""Neil").  Otherwise the value is read back as several cells and every
+# later column in that row shifts, e.g. the ID lands under "Grade".
+
+AWKWARD_LASTNAMES = ["Ames, Jr.", 'O"Neil', "Cole"]
+
+
+@pytest.fixture
+def awkward_course():
+    """Three students whose last names contain a comma, a double quote, or
+    nothing unusual; one assessment with known grades."""
+    course = pyc.Course("TEST", code="TST", semester="Fall", year=2024)
+    course.add_students(["Ana", "Ben", "Cal"], AWKWARD_LASTNAMES,
+                        ["101", "102", "103"],
+                        ["ana@t.com", "ben@t.com", "cal@t.com"])
+    course.add_assessment("A", 1, [80.0, 60.0, 40.0])
+    course.calc_grades(pyc.GradingScheme(["A"], weights=[100.0]))
+    return course
+
+
+def _read_csv(filename):
+    """Read a CSV file with the standard csv module (as Excel/eClass would)."""
+    with open(filename, newline="") as f:
+        return list(csv.reader(f))
+
+
+def test_output_rows_stay_aligned_with_commas_in_names(awkward_course):
+    """Every data row must have exactly as many cells as the header row."""
+    pyc.output(awkward_course,
+               identifier=["firstname", "lastname", "i_d", "email"],
+               filename=TMP, header=True, assessments=True)
+    rows = _read_csv(TMP)
+    header = rows[0]
+    for row in rows[1:]:
+        assert len(row) == len(header), f"Row {row} doesn't match header {header}"
+
+
+def test_output_names_with_commas_and_quotes_read_back_intact(awkward_course):
+    """Last names, IDs and grades must read back exactly as stored."""
+    pyc.output(awkward_course, identifier=["lastname", "i_d"],
+               filename=TMP, header=True)
+    rows = _read_csv(TMP)[1:]
+    assert [r[0] for r in rows] == AWKWARD_LASTNAMES
+    assert [r[1] for r in rows] == ["101", "102", "103"]
+    np.testing.assert_allclose([float(r[2]) for r in rows], [80.0, 60.0, 40.0], atol=TOL)
+
+
+def test_course_breakdown_csv_rows_stay_aligned_with_commas_in_names(awkward_course, tmp_path):
+    """In the course breakdown, each student row must match the student-table
+    header, and names must read back intact."""
+    filename = str(tmp_path / "breakdown.csv")
+    pyc.course_breakdown(awkward_course, filename=filename)
+    rows = _read_csv(filename)
+
+    header_index = next(i for i, r in enumerate(rows) if r and r[0] == "ID")
+    header = rows[header_index]
+    students = [r for r in rows[header_index + 1:] if r]
+
+    assert len(students) == 3
+    for row in students:
+        assert len(row) == len(header), f"Row {row} doesn't match header"
+    assert [r[1] for r in students] == AWKWARD_LASTNAMES
